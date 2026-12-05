@@ -31,9 +31,16 @@ update_languages.py
 
 # segredos em geral
 .env*
+!.env.example
 *.pem
 *.key
 chaves*.json
 
 # notas locais com dados pessoais
 CLAUDE.md
+
+# editores e saidas parciais
+.vscode/
+.idea/
+node_modules/
+*.parcial.mp4
