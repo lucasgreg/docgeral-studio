@@ -1,0 +1,39 @@
+# dados do usuario e midia
+dados/
+biblioteca/
+output/
+projetos/
+roteiros/
+musicas/*
+!musicas/.gitkeep
+
+# ambiente e sistema
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
+
+# logs de uso das IAs
+motor/_*.csv
+motor/_*.jsonl
+*.log
+*.lock
+
+# backups e arquivos locais
+*.bak
+*.bak-*
+CLAUDE.md.bak
+PLANO_DOCUMENTARIOS.html
+fix_langs*.py
+fix_languages.py
+update_languages.py
+
+# segredos em geral
+.env*
+*.pem
+*.key
+chaves*.json
+
+# notas locais com dados pessoais
+CLAUDE.md

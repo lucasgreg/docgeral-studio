@@ -1,0 +1,49 @@
+DOC GERAL STUDIO  ·  Dark Palace
+=================================
+
+O jeito mais facil de instalar: deixe o Claude Code fazer tudo por voce.
+Ele confere o que o seu computador tem, pergunta o que falta, instala,
+testa e deixa o estudio funcionando.
+
+O QUE VOCE PRECISA TER ANTES
+  - Windows 10 ou 11.
+  - O Claude Code instalado e logado (o app do Claude, aba Code, ou o Claude Code no terminal).
+  - Uma assinatura do ChatGPT que inclua o Codex (a IA principal do estudio). Recomendado.
+  - Uma conta no Fish Audio (fish.audio) com creditos. E a voz dos videos.
+
+PASSO 1
+  Deixe este ZIP na sua pasta Downloads (nao precisa descompactar).
+
+PASSO 2
+  Abra o Claude Code e arraste o arquivo ZIP para a conversa
+  (ou so escreva onde ele esta).
+
+PASSO 3
+  Copie TODO o texto entre as linhas abaixo, cole no Claude Code e aperte Enter.
+  Depois e so responder o que ele perguntar.
+
+----------------------------------------------------------------------------------
+Quero instalar o Doc Geral Studio neste computador e deixar ele funcionando.
+O ZIP do Doc Geral Studio (DOCGERAL_STUDIO_....zip) esta na minha pasta Downloads
+(ou foi o arquivo que eu anexei aqui).
+
+Por favor:
+1. Descompacte o ZIP em C:\ (vai criar a pasta C:\DOCGERAL_STUDIO, fora do OneDrive).
+2. Abra o arquivo AGENTE_INSTALACAO.md que esta dentro dele e siga esse roteiro
+   do comeco ao fim, na ordem.
+3. Fale comigo em portugues simples, um passo de cada vez. Me pergunte o que eu
+   tenho antes de instalar, e peca minha confirmacao antes de instalar cada programa.
+4. Nunca me peca senha nem para colar chave aqui no chat: as chaves eu coloco
+   na tela do estudio.
+5. So termine quando o estudio abrir no navegador, a aba Instalacao estiver
+   toda ok e o video de teste ficar pronto.
+----------------------------------------------------------------------------------
+
+DEPOIS DE INSTALADO
+  - Para usar: dois cliques no atalho "Doc Geral Studio" (ou no ABRIR_ESTUDIO.bat
+    dentro de C:\DOCGERAL_STUDIO).
+  - O guia completo e a nossa configuracao recomendada estao no COMECE_AQUI.html.
+  - Deu algum problema? Abra o Claude Code dentro da pasta C:\DOCGERAL_STUDIO e
+    descreva o que aconteceu. Ele ja sabe como o estudio funciona (arquivo CLAUDE.md).
+
+Sem o Claude Code? Siga o COMECE_AQUI.html na mao: ele explica passo a passo.

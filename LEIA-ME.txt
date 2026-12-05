@@ -1,0 +1,13 @@
+DOC GERAL STUDIO · Dark Palace
+
+1. Tem o Claude Code? Abra o LEIA_ISSO.txt: o agente instala tudo por voce.
+   Sem o Claude Code: abra o COMECE_AQUI.html (dois cliques) e siga os passos.
+2. Primeira vez: rode o INSTALAR.bat (instala tudo sozinho, ate o Python; cria o atalho na Area de Trabalho).
+3. Para usar: ABRIR_ESTUDIO.bat. Deixe a janela preta aberta enquanto o estudio estiver em uso.
+
+Pastas:
+  output\      seus videos prontos (um por pasta, com o MP4 e os creditos)
+  projetos\    pastas de trabalho dos videos (o estudio limpa sozinho)
+  musicas\     suas musicas de fundo
+  biblioteca\  filmagens ja baixadas (reaproveitadas nos proximos videos)
+  dados\       suas chaves e configuracoes. Nunca envie esta pasta a ninguem.

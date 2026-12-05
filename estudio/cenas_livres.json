@@ -1,0 +1,739 @@
+{
+ "dinossauro": {
+  "ambiente": "deserto",
+  "camera": {
+   "modo": "segue",
+   "alvo": "dino"
+  },
+  "texto": "",
+  "pecas": [
+   {
+    "id": "dino",
+    "forma": "caixa",
+    "tam": [
+     0.1,
+     0.1,
+     0.1
+    ],
+    "cor": "#000000",
+    "pos": [
+     -40,
+     0,
+     0
+    ]
+   },
+   {
+    "id": "corpo",
+    "pai": "dino",
+    "forma": "esfera",
+    "tam": [
+     6
+    ],
+    "cor": "#4F7A3A",
+    "pos": [
+     0,
+     10,
+     0
+    ]
+   },
+   {
+    "id": "pescoco",
+    "pai": "dino",
+    "forma": "cilindro",
+    "tam": [
+     2.6,
+     6
+    ],
+    "cor": "#4F7A3A",
+    "pos": [
+     5.6,
+     13.6,
+     0
+    ],
+    "rot": [
+     0,
+     0,
+     -55
+    ]
+   },
+   {
+    "id": "cabeca",
+    "pai": "dino",
+    "forma": "caixa",
+    "tam": [
+     7,
+     4,
+     4
+    ],
+    "cor": "#5C8A43",
+    "pos": [
+     8.6,
+     15.4,
+     0
+    ]
+   },
+   {
+    "id": "boca",
+    "pai": "dino",
+    "forma": "caixa",
+    "tam": [
+     6,
+     1.4,
+     3.6
+    ],
+    "cor": "#3E5F2D",
+    "pos": [
+     9.1,
+     13.0,
+     0
+    ]
+   },
+   {
+    "id": "dentes",
+    "pai": "dino",
+    "forma": "caixa",
+    "tam": [
+     5,
+     0.5,
+     3.7
+    ],
+    "cor": "#F2EFE6",
+    "pos": [
+     9.2,
+     13.8,
+     0
+    ]
+   },
+   {
+    "id": "olho1",
+    "pai": "dino",
+    "forma": "esfera",
+    "tam": [
+     0.6
+    ],
+    "cor": "#FFD21F",
+    "mat": "brilho",
+    "pos": [
+     10.6,
+     16.4,
+     2.05
+    ]
+   },
+   {
+    "id": "olho2",
+    "pai": "dino",
+    "forma": "esfera",
+    "tam": [
+     0.6
+    ],
+    "cor": "#FFD21F",
+    "mat": "brilho",
+    "pos": [
+     10.6,
+     16.4,
+     -2.05
+    ]
+   },
+   {
+    "id": "cauda",
+    "pai": "dino",
+    "forma": "cone",
+    "tam": [
+     2.8,
+     13
+    ],
+    "cor": "#4F7A3A",
+    "pos": [
+     -10.5,
+     10.4,
+     0
+    ],
+    "rot": [
+     0,
+     0,
+     92
+    ]
+   },
+   {
+    "id": "perna1",
+    "pai": "dino",
+    "forma": "cilindro",
+    "tam": [
+     1.8,
+     8
+    ],
+    "cor": "#466C33",
+    "pos": [
+     -1,
+     4,
+     2.6
+    ]
+   },
+   {
+    "id": "perna2",
+    "pai": "dino",
+    "forma": "cilindro",
+    "tam": [
+     1.8,
+     8
+    ],
+    "cor": "#466C33",
+    "pos": [
+     -1,
+     4,
+     -2.6
+    ]
+   },
+   {
+    "id": "pe1",
+    "pai": "perna1",
+    "forma": "caixa",
+    "tam": [
+     4,
+     1,
+     2.2
+    ],
+    "cor": "#3E5F2D",
+    "pos": [
+     1,
+     -4,
+     0
+    ]
+   },
+   {
+    "id": "pe2",
+    "pai": "perna2",
+    "forma": "caixa",
+    "tam": [
+     4,
+     1,
+     2.2
+    ],
+    "cor": "#3E5F2D",
+    "pos": [
+     1,
+     -4,
+     0
+    ]
+   },
+   {
+    "id": "braco1",
+    "pai": "dino",
+    "forma": "cilindro",
+    "tam": [
+     0.6,
+     3
+    ],
+    "cor": "#466C33",
+    "pos": [
+     6,
+     9.5,
+     2.2
+    ],
+    "rot": [
+     0,
+     0,
+     40
+    ]
+   },
+   {
+    "id": "braco2",
+    "pai": "dino",
+    "forma": "cilindro",
+    "tam": [
+     0.6,
+     3
+    ],
+    "cor": "#466C33",
+    "pos": [
+     6,
+     9.5,
+     -2.2
+    ],
+    "rot": [
+     0,
+     0,
+     40
+    ]
+   }
+  ],
+  "movimentos": [
+   {
+    "alvo": "dino",
+    "tipo": "mover",
+    "de": [
+     -40,
+     0,
+     0
+    ],
+    "para": [
+     35,
+     0,
+     0
+    ],
+    "ini": 0,
+    "fim": 1
+   },
+   {
+    "alvo": "perna1",
+    "tipo": "balancar",
+    "eixo": "z",
+    "graus": 360,
+    "vel": 1.6
+   },
+   {
+    "alvo": "perna2",
+    "tipo": "balancar",
+    "eixo": "z",
+    "graus": -360,
+    "vel": 1.6
+   },
+   {
+    "alvo": "cauda",
+    "tipo": "balancar",
+    "eixo": "y",
+    "graus": 120,
+    "vel": 1.2
+   },
+   {
+    "alvo": "boca",
+    "tipo": "balancar",
+    "eixo": "z",
+    "graus": 90,
+    "vel": 0.8
+   }
+  ],
+  "efeitos": [],
+  "sons": [
+   {
+    "som": "thud",
+    "quando": 0.12
+   },
+   {
+    "som": "thud",
+    "quando": 0.32
+   },
+   {
+    "som": "thud",
+    "quando": 0.52
+   },
+   {
+    "som": "thud",
+    "quando": 0.72
+   },
+   {
+    "som": "hit",
+    "quando": 0.6
+   }
+  ]
+ },
+ "castelo": {
+  "ambiente": "pista",
+  "camera": {
+   "modo": "orbita",
+   "alvo": ""
+  },
+  "texto": "",
+  "pecas": [
+   {
+    "id": "base",
+    "forma": "caixa",
+    "tam": [
+     40,
+     10,
+     40
+    ],
+    "cor": "#8D8A80",
+    "mat": "pedra",
+    "pos": [
+     0,
+     5,
+     0
+    ]
+   },
+   {
+    "id": "t1",
+    "forma": "cilindro",
+    "tam": [
+     5,
+     24
+    ],
+    "cor": "#9A968B",
+    "mat": "pedra",
+    "pos": [
+     20,
+     12,
+     20
+    ]
+   },
+   {
+    "id": "t2",
+    "forma": "cilindro",
+    "tam": [
+     5,
+     24
+    ],
+    "cor": "#9A968B",
+    "mat": "pedra",
+    "pos": [
+     -20,
+     12,
+     20
+    ]
+   },
+   {
+    "id": "t3",
+    "forma": "cilindro",
+    "tam": [
+     5,
+     24
+    ],
+    "cor": "#9A968B",
+    "mat": "pedra",
+    "pos": [
+     20,
+     12,
+     -20
+    ]
+   },
+   {
+    "id": "t4",
+    "forma": "cilindro",
+    "tam": [
+     5,
+     24
+    ],
+    "cor": "#9A968B",
+    "mat": "pedra",
+    "pos": [
+     -20,
+     12,
+     -20
+    ]
+   },
+   {
+    "id": "c1",
+    "forma": "cone",
+    "tam": [
+     6.5,
+     9
+    ],
+    "cor": "#8E2A22",
+    "pos": [
+     20,
+     28.5,
+     20
+    ]
+   },
+   {
+    "id": "c2",
+    "forma": "cone",
+    "tam": [
+     6.5,
+     9
+    ],
+    "cor": "#8E2A22",
+    "pos": [
+     -20,
+     28.5,
+     20
+    ]
+   },
+   {
+    "id": "c3",
+    "forma": "cone",
+    "tam": [
+     6.5,
+     9
+    ],
+    "cor": "#8E2A22",
+    "pos": [
+     20,
+     28.5,
+     -20
+    ]
+   },
+   {
+    "id": "c4",
+    "forma": "cone",
+    "tam": [
+     6.5,
+     9
+    ],
+    "cor": "#8E2A22",
+    "pos": [
+     -20,
+     28.5,
+     -20
+    ]
+   },
+   {
+    "id": "torre",
+    "forma": "cilindro",
+    "tam": [
+     8,
+     34
+    ],
+    "cor": "#A39F94",
+    "mat": "pedra",
+    "pos": [
+     0,
+     17,
+     0
+    ]
+   },
+   {
+    "id": "teto",
+    "forma": "cone",
+    "tam": [
+     10,
+     12
+    ],
+    "cor": "#8E2A22",
+    "pos": [
+     0,
+     40,
+     0
+    ]
+   },
+   {
+    "id": "portao",
+    "forma": "caixa",
+    "tam": [
+     9,
+     8,
+     0.6
+    ],
+    "cor": "#3A2A1C",
+    "mat": "madeira",
+    "pos": [
+     0,
+     4,
+     20.3
+    ]
+   },
+   {
+    "id": "janela",
+    "forma": "caixa",
+    "tam": [
+     2.4,
+     3.4,
+     0.4
+    ],
+    "cor": "#FFC85A",
+    "mat": "brilho",
+    "pos": [
+     0,
+     26,
+     8.1
+    ]
+   },
+   {
+    "id": "mastro",
+    "forma": "cilindro",
+    "tam": [
+     0.25,
+     8
+    ],
+    "cor": "#333333",
+    "pos": [
+     0,
+     50,
+     0
+    ]
+   },
+   {
+    "id": "bandeira",
+    "forma": "plano",
+    "tam": [
+     5,
+     3
+    ],
+    "cor": "#D4A84B",
+    "mat": "brilho",
+    "pos": [
+     2.6,
+     52.5,
+     0
+    ]
+   }
+  ],
+  "movimentos": [
+   {
+    "alvo": "bandeira",
+    "tipo": "balancar",
+    "eixo": "y",
+    "graus": 240,
+    "vel": 1.5
+   }
+  ],
+  "efeitos": [],
+  "sons": [
+   {
+    "som": "whoosh",
+    "quando": 0.05
+   }
+  ]
+ },
+ "bomba": {
+  "ambiente": "cidade",
+  "camera": {
+   "modo": "fixa",
+   "alvo": "bomba",
+   "pos": [
+    70,
+    30,
+    95
+   ]
+  },
+  "texto": "",
+  "pecas": [
+   {
+    "id": "bomba",
+    "forma": "caixa",
+    "tam": [
+     0.1,
+     0.1,
+     0.1
+    ],
+    "cor": "#000000",
+    "pos": [
+     0,
+     120,
+     0
+    ]
+   },
+   {
+    "id": "corpo",
+    "pai": "bomba",
+    "forma": "cilindro",
+    "tam": [
+     1.6,
+     8
+    ],
+    "cor": "#2E3238",
+    "mat": "metal",
+    "pos": [
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "id": "ponta",
+    "pai": "bomba",
+    "forma": "esfera",
+    "tam": [
+     1.6
+    ],
+    "cor": "#2E3238",
+    "mat": "metal",
+    "pos": [
+     0,
+     -4,
+     0
+    ]
+   },
+   {
+    "id": "faixa",
+    "pai": "bomba",
+    "forma": "cilindro",
+    "tam": [
+     1.65,
+     0.8
+    ],
+    "cor": "#C9A227",
+    "pos": [
+     0,
+     1.5,
+     0
+    ]
+   },
+   {
+    "id": "aleta1",
+    "pai": "bomba",
+    "forma": "caixa",
+    "tam": [
+     4,
+     2,
+     0.2
+    ],
+    "cor": "#3A3F46",
+    "mat": "metal",
+    "pos": [
+     0,
+     4.6,
+     0
+    ]
+   },
+   {
+    "id": "aleta2",
+    "pai": "bomba",
+    "forma": "caixa",
+    "tam": [
+     0.2,
+     2,
+     4
+    ],
+    "cor": "#3A3F46",
+    "mat": "metal",
+    "pos": [
+     0,
+     4.6,
+     0
+    ]
+   }
+  ],
+  "movimentos": [
+   {
+    "alvo": "bomba",
+    "tipo": "mover",
+    "de": [
+     0,
+     120,
+     0
+    ],
+    "para": [
+     0,
+     4,
+     0
+    ],
+    "ini": 0,
+    "fim": 0.55
+   },
+   {
+    "alvo": "bomba",
+    "tipo": "girar_sempre",
+    "eixo": "y",
+    "vel": 2
+   },
+   {
+    "alvo": "bomba",
+    "tipo": "sumir",
+    "ini": 0.56
+   }
+  ],
+  "efeitos": [
+   {
+    "tipo": "explosao",
+    "em": [
+     0,
+     4,
+     0
+    ],
+    "quando": 0.56,
+    "escala": 2.4
+   }
+  ],
+  "sons": [
+   {
+    "som": "riser",
+    "quando": 0.05
+   },
+   {
+    "som": "explosao",
+    "quando": 0.56
+   }
+  ]
+ }
+}

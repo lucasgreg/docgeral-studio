@@ -1,0 +1,277 @@
+{
+ "assalto": {
+  "cenario": "rua",
+  "hora": "noite",
+  "elementos": [
+   {
+    "icone": "banco",
+    "x0": 0.72,
+    "y": 0.72,
+    "tam": 0.3,
+    "rotulo": "BANCO CENTRAL",
+    "sub": "agência 01"
+   },
+   {
+    "icone": "van",
+    "x0": -0.2,
+    "x1": 0.42,
+    "y": 0.75,
+    "tam": 0.13,
+    "ini": 0,
+    "fim": 0.35,
+    "rotulo": "VAN BRANCA"
+   },
+   {
+    "icone": "pessoa",
+    "x0": 0.46,
+    "x1": 0.66,
+    "y": 0.73,
+    "tam": 0.04,
+    "ini": 0.4,
+    "fim": 0.6,
+    "aparece": 0.38,
+    "some": 0.62,
+    "cor": "vermelho"
+   },
+   {
+    "icone": "pessoa",
+    "x0": 0.48,
+    "x1": 0.68,
+    "y": 0.73,
+    "tam": 0.04,
+    "ini": 0.42,
+    "fim": 0.62,
+    "aparece": 0.38,
+    "some": 0.64
+   },
+   {
+    "icone": "mala",
+    "x0": 0.68,
+    "x1": 0.46,
+    "y": 0.73,
+    "tam": 0.04,
+    "aparece": 0.75,
+    "ini": 0.75,
+    "fim": 0.9,
+    "cor": "amarelo",
+    "rotulo": "R$ 2 MI"
+   }
+  ],
+  "setas": [
+   {
+    "de": [
+     0.4,
+     0.66
+    ],
+    "para": [
+     0.95,
+     0.6
+    ],
+    "quando": 0.9,
+    "rotulo": "FUGA"
+   }
+  ],
+  "carimbo": {
+   "texto": "4 MINUTOS",
+   "quando": 0.55
+  }
+ },
+ "fuga": {
+  "cenario": "prisao",
+  "hora": "noite",
+  "elementos": [
+   {
+    "icone": "torre",
+    "x0": 0.15,
+    "y": 0.62,
+    "tam": 0.09,
+    "rotulo": "TORRE 3"
+   },
+   {
+    "icone": "holofote",
+    "x0": 0.15,
+    "y": 0.45,
+    "tam": 0.05,
+    "rot0": -30,
+    "rot1": 30,
+    "ini": 0,
+    "fim": 1,
+    "cor": "amarelo"
+   },
+   {
+    "icone": "pessoa",
+    "x0": 0.3,
+    "x1": 0.85,
+    "y": 0.78,
+    "tam": 0.045,
+    "ini": 0.25,
+    "fim": 0.8,
+    "cor": "vermelho",
+    "rotulo": "O FUGITIVO"
+   }
+  ],
+  "setas": [
+   {
+    "de": [
+     0.32,
+     0.72
+    ],
+    "para": [
+     0.9,
+     0.7
+    ],
+    "quando": 0.2,
+    "rotulo": "TÚNEL · 1,5 KM"
+   }
+  ],
+  "carimbo": {
+   "texto": "FUGIU",
+   "quando": 0.85
+  }
+ },
+ "batalha": {
+  "cenario": "batalha",
+  "hora": "dia",
+  "elementos": [
+   {
+    "icone": "tanque",
+    "x0": -0.25,
+    "x1": 0.3,
+    "y": 0.72,
+    "tam": 0.16,
+    "ini": 0,
+    "fim": 0.6
+   },
+   {
+    "icone": "tanque",
+    "x0": -0.4,
+    "x1": 0.12,
+    "y": 0.78,
+    "tam": 0.16,
+    "ini": 0.05,
+    "fim": 0.65
+   },
+   {
+    "icone": "soldado",
+    "x0": 1.1,
+    "x1": 0.75,
+    "y": 0.74,
+    "tam": 0.05,
+    "ini": 0.1,
+    "fim": 0.5,
+    "virado": true
+   },
+   {
+    "icone": "soldado",
+    "x0": 1.2,
+    "x1": 0.84,
+    "y": 0.76,
+    "tam": 0.05,
+    "ini": 0.12,
+    "fim": 0.52,
+    "virado": true
+   },
+   {
+    "icone": "explosao",
+    "x0": 0.6,
+    "y": 0.66,
+    "tam": 0.12,
+    "aparece": 0.62,
+    "some": 0.8,
+    "cor": "amarelo"
+   },
+   {
+    "icone": "fogo",
+    "x0": 0.6,
+    "y": 0.72,
+    "tam": 0.06,
+    "aparece": 0.75,
+    "cor": "vermelho"
+   }
+  ],
+  "carimbo": {
+   "texto": "6 DE JUNHO",
+   "quando": 0.3
+  }
+ },
+ "naufragio": {
+  "cenario": "mar",
+  "hora": "noite",
+  "elementos": [
+   {
+    "icone": "navio",
+    "x0": 0.45,
+    "y": 0.66,
+    "y1": 0.86,
+    "rot0": 0,
+    "rot1": 24,
+    "tam": 0.34,
+    "ini": 0.25,
+    "fim": 1,
+    "rotulo": "O NAVIO",
+    "sub": "1.500 a bordo"
+   },
+   {
+    "icone": "barco",
+    "x0": 0.85,
+    "x1": 0.7,
+    "y": 0.74,
+    "tam": 0.1,
+    "aparece": 0.5,
+    "ini": 0.5,
+    "fim": 0.9
+   }
+  ],
+  "carimbo": {
+   "texto": "2H40 DA MANHÃ",
+   "quando": 0.7
+  }
+ },
+ "fronteira": {
+  "cenario": "fronteira",
+  "hora": "dia",
+  "elementos": [
+   {
+    "icone": "muro",
+    "x0": 0.5,
+    "y": 0.72,
+    "tam": 0.34,
+    "cor": "cinza",
+    "rotulo": "O MURO"
+   },
+   {
+    "icone": "caminhao",
+    "x0": -0.2,
+    "x1": 0.28,
+    "y": 0.78,
+    "tam": 0.16,
+    "ini": 0,
+    "fim": 0.5
+   },
+   {
+    "icone": "torre",
+    "x0": 0.82,
+    "y": 0.66,
+    "tam": 0.08
+   }
+  ],
+  "setas": [
+   {
+    "de": [
+     0.3,
+     0.72
+    ],
+    "para": [
+     0.75,
+     0.75
+    ],
+    "quando": 0.55,
+    "rotulo": "TÚNEL"
+   }
+  ],
+  "carimbo": {
+   "texto": "APREENDIDO",
+   "quando": 0.85
+  }
+ }
+}
