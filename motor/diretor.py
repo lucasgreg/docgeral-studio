@@ -20,9 +20,12 @@ import argparse
 import ast
 import inspect
 import json
+from itertools import zip_longest
 import math
 import os
+import random
 import re
+import threading
 import shutil
 import subprocess
 import sys
@@ -133,10 +136,34 @@ def blocos(texto, minimo=14, maximo=38):
 AUTO = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K11", "K12", "K13", "K14", "K15", "K17", "K19", "K21", "K22",
         "K23", "K24", "K25", "K26", "K27", "K28", "K29", "K30", "K31", "K33", "K34", "K35", "K36",
         "K40", "K41", "K42", "K43", "K44", "K45", "K46", "K47", "K48", "K49", "K50", "K51", "K53",
-        "K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77"]
+        "K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77",
+        "K78", "K79", "K80", "K81", "K82", "K83", "K84", "K85", "K86", "K87", "K88", "K89"]
+# Mac (14/dez): the "Caso Real" look has its own catalogue (short, so the plan costs less); other looks never see it
+CASO_REAL = ["K75", "K78", "K79", "K80", "K81", "K82", "K83", "K84", "K85", "K86", "K87", "K88", "K89"]
 # (K60/K61, the 3D scene engine of 14/nov, were taken out on the user's word: "ficou muito ruim")
 # (K10, K18, K20 place things at exact spots of a picture and K16 quotes a document word for word: hand-made only)
 DICAS = {
+    "K78": "a film strip of 3-5 photos sliding, one circled in red (destaque = its number): imgs of different subjects the "
+           "narration lists; legenda = 1-3 words of the block",
+    "K79": "a REAL tilted satellite view with glowing tags on 1 or 2 places NAMED in the block: lugares = [[longitude, "
+           "latitude, \"PLACE\", \"city\"]] (exact real coordinates); use for every new street, neighbourhood, town or prison",
+    "K80": "a FACT SHEET: photo + short title + 2-4 rows linhas = [[\"key\", \"value\", mode]] (mode = \"\", ouro, sim, nao); "
+           "every value is something the narration says - job, buyer, seller, verdict, price, what was not found",
+    "K81": "3D stacks of money for a sum of money the narration says: valor, rotulo (whose estimate / what it is), extra "
+           "(\"a year\" or blank), pilha = grande (millions) | pequena (thousands), etiqueta (small comparison figure or blank)",
+    "K82": "a QUOTE someone really says in the narration, word for word: frase (first half) + destaque (second half, in gold), "
+           "autor, cargo, img behind; pessoa = @their photo only if it is a portrait of the speaker, else blank",
+    "K83": "a person linked to a company/place: img, nome, icone (predio, casa, banco, dinheiro, documento, carro, mala, cela, "
+           "arvore, chave), alvo = the company/place name, ligacao = 2-5 words, palavra = the one striking word",
+    "K84": "a run of YEARS, each getting the same stamp (anos = 3-6 years the narration covers, carimbo = 1-3 words, topo = "
+           "2 words); img = the person",
+    "K85": "bars comparing 2-3 amounts the narration says: titulo, barras = [[\"label\", \"$11,400\"], ...]",
+    "K86": "a gold timeline: titulo, pontos = [[\"year\", \"3-6 words\"]] (2-5, years the narration says), atual = which one now, img behind",
+    "K87": "the subject (a house, a car, a person) lit with a gold outline over its darkened photo, with a huge figure: img, "
+           "rotulo (what the figure is), valor (as said), nota (1-2 words or blank)",
+    "K88": "a person cut out of their photo beside 1-2 giant words (palavras, e.g. a family or organisation name) and a short "
+           "marked caption (legendas = 1 phrase of the block); img = @the person, bg = @a scene",
+    "K89": "two portraits side by side: titulo, retratos = [[img, name, 2-4 words], [img, name, 2-4 words]]",
     "K1": "a key sentence of the narration as a statement; parts = [[text, highlighted?], ...], 2 highlighted phrases",
     "K2": "a question the narration asks the viewer", "K3": "a new part/chapter starts (n = 'PART II', title)",
     "K4": "3-5 short facts or ideas the narration lists", "K5": "a person introduced by name (role, years)",
@@ -232,7 +259,7 @@ QUASE = {"roughly", "about", "around", "approximately", "approx", "nearly", "alm
 MAIS = {"more than", "over", "at least", "upwards of", "well over"}
 MENOS = {"less than", "under", "fewer than", "below"}
 OPC_TXT = {"sub", "note", "source", "kicker", "years", "sub_a", "sub_b", "role", "pre", "suf", "label"}   # may be blank
-OPC_ESTILO = {"grade", "glow", "size", "grid", "dec", "lines", "areas", "at", "hot", "camera", "ambiente", "texto", "movimentos",
+OPC_ESTILO = {"destaque", "legenda", "pessoa", "extra", "etiqueta", "nota", "topo", "atual", "ligacao", "legendas", "bg", "pilha", "grade", "glow", "size", "grid", "dec", "lines", "areas", "at", "hot", "camera", "ambiente", "texto", "movimentos",
               "efeitos", "sons", "palavra", "carimbo", "numero", "rotulo_numero", "linha", "orgao", "fonte", "corte", "hora", "rotulo",
               "antes", "depois", "capitulo", "kicker"}                   # the piece's own look
 
@@ -262,7 +289,11 @@ def _exemplos():
 def catalogo():
     ex = _exemplos()
     import doc_pecas as DP
-    return "\n".join(f"- {c} ({DP.PIECES[c][0]}): {DICAS[c]}. Example c = {json.dumps(ex[c], ensure_ascii=False)}" for c in AUTO), ex
+    if (os.environ.get("DOCGERAL_TEMA") or "").lower() == "casofile":
+        cods = CASO_REAL
+    else:
+        cods = [c for c in AUTO if c == "K75" or c not in CASO_REAL]
+    return "\n".join(f"- {c} ({DP.PIECES[c][0]}): {DICAS[c]}. Example c = {json.dumps(ex[c], ensure_ascii=False)}" for c in cods), ex
 
 
 REGRAS = """You are the senior video editor and director of a high-retention YouTube channel. The niche can be ANYTHING
@@ -691,7 +722,8 @@ def fila_diretor():
     only when both fail (4/dez: spares the student's Claude 5 h window). DG_FILA_DIRETOR changes the order."""
     if (os.environ.get("DG_DIRETOR") or "").lower() in ("claude", "agy"):
         f = tuple(x.strip() for x in (os.environ.get("DG_FILA_DIRETOR") or "").split(",") if x.strip())
-        return f or ("agy", "codex", "claude", "deepseek", "gemini")
+        f = f or ("deepseek", "codex", "claude", "gemini")   # 10/dez: plano no DeepSeek (centavos); Codex/Claude so de reserva
+        return tuple(x for x in f if x != "agy" or os.environ.get("DG_USA_AGY") == "1")   # 10/dez: sem AGY
     return None
 
 
@@ -750,13 +782,13 @@ def plano_unico(bl, cat, so):
         junto = primeiro and arte_ligada() and not os.environ.get("DG_KIT")
         import threading
         fim_ = threading.Event()
-        quem_dir = "o AGY Ultra (Claude Sonnet)" if not llm.porque_fora("agy", "texto") else "o Claude"
+        quem_dir = "o Codex" if not llm.porque_fora("codex", "texto") else "o Claude"
         LOG(f"  {quem_dir} está planejando {len(parte)} blocos" + (" + criando as cenas sob medida" if junto else "")
             + " numa chamada só (costuma levar 2 a 6 min)")
 
         def pulso_(t_ini=time.time()):                    # Mac (14/nov): proof of life on the screen while AGY/Claude writes
             while not fim_.wait(30):
-                atual = "o AGY Ultra (Claude Sonnet)" if not llm.porque_fora("agy", "texto") else "o Claude"
+                atual = "o Codex" if not llm.porque_fora("codex", "texto") else "o Claude"
                 LOG(f"  … {atual} segue planejando ({time.time() - t_ini:.0f} s)")
         threading.Thread(target=pulso_, daemon=True).start()
         try:
@@ -1208,6 +1240,73 @@ def _tema_no_hook(plano, out, bl, h, avisos):
             b["assunto"] = tema[0]
 
 
+# 15/dez (regra do aluno): titulo com uma personalidade = ela presente do comeco ao fim, sem IA na conferencia.
+PERSONA_TEMAS = ((r"famil|wife|children|\bson\b|daughter|father", r"famil"), (r"hall of fame|legacy|career|induct", r"hall|fame"),
+                 (r"contract|sign|salary|paid|\bpay|check|money|deferred|\breds\b", r"sign|contract|press"),
+                 (r"house|home|mansion|estate|lake|room|garage|pool", r"home|house"))
+JOGO_RX = re.compile(r"(^|_)(game|player|players|match|batting|pitch|pitcher)(_|$)")
+
+
+def presenca_da_pessoa(plano, bl):
+    """Abre com a pessoa, ela volta a cada ~5 blocos (~25 s; ~1/3 das cenas) e nenhum jogo generico (outro atleta no lugar dela)."""
+    if not FICHA or not PROM.protagonista(FICHA):
+        return
+    ass = plano.get("assuntos") or {}
+    dela = [a for a, v in ass.items() if PROM.mostra_pessoa(a, v, FICHA)]
+    blocos = plano.get("blocos") or {}
+    if not dela or not blocos:
+        return
+    uso = {a: 0 for a in dela}
+
+    def escolhe(i):
+        texto = str(bl[i]) if i is not None and 0 <= i < len(bl) else ""
+        cands = dela
+        for no_texto, no_id in PERSONA_TEMAS:
+            if re.search(no_texto, texto, re.I):
+                cands = [a for a in dela if re.search(no_id, a)] or dela
+                break
+        a = min(cands, key=lambda x: uso[x])
+        uso[a] += 1
+        return a
+
+    def tem(b):
+        return any(x in dela for x in [b.get("assunto")] + [v.get("assunto") for v in b.get("ver") or []])
+    jogo = {a for a in ass if a not in dela and JOGO_RX.search(a)}       # jogo generico = outro atleta
+    for b in blocos.values():
+        for d in [b] + list(b.get("ver") or []):
+            if d.get("assunto") in jogo:
+                d["assunto"] = escolhe(None)
+        c = b.get("c") or {}
+        for k, v in list(c.items()):
+            if isinstance(v, str) and v.startswith("@") and v[1:] in jogo:
+                c[k] = "@" + escolhe(None)
+    ordem = sorted(blocos, key=int)
+    hook = int(plano.get("hook_fim") or 0)
+    primeiro = blocos[ordem[0]]
+    if not tem(primeiro):                                               # os primeiros segundos sao dela
+        blocos[ordem[0]] = {"i": primeiro.get("i", 0), "k": "cena", "fx": "punch",
+                             "assunto": next((a for a in dela if "play" in a), None) or escolhe(None)}
+    desde, mudou = 0, 0
+    for k in ordem:
+        b = blocos[k]
+        if b.get("k") != "cena":
+            desde += 1                                                # graficos contam no tempo
+            continue
+        if tem(b):
+            desde = 0
+            continue
+        desde += 1
+        if desde >= (3 if int(k) <= hook else 5):
+            a = escolhe(int(k))
+            if b.get("ver"):
+                b["ver"][0]["assunto"] = a
+            b["assunto"] = a
+            desde, mudou = 0, mudou + 1
+    cenas = [b for b in blocos.values() if b.get("k") == "cena"]
+    LOG(f"  personalidade do título: {sum(tem(b) for b in cenas)} de {len(cenas)} cenas mostram a pessoa "
+        f"({mudou} ajustadas, {len(jogo)} jogo(s) genérico(s) fora)")
+
+
 def conferir(plano, bl, ex, paragrafos=()):
     """Pieces the auto director may use, fields the piece knows, numbers the narration actually says; anything else -> cena."""
     out, avisos = [], []
@@ -1229,6 +1328,9 @@ def conferir(plano, bl, ex, paragrafos=()):
             viz = " ".join(bl[max(0, i - 1):i + 2]) + " " + " ".join(NOTAS.get(i) or [])
             if code not in AUTO:
                 avisos.append(f"{i}: peça {code} fora da lista")
+                b["k"] = "cena"
+            elif (os.environ.get("DOCGERAL_TEMA") or "").lower() == "casofile" and code not in CASO_REAL and code != "K90":
+                avisos.append(f"{i}: peça {code} não é do visual Caso Real")          # 15/dez: o visual escolhido manda
                 b["k"] = "cena"
             else:
                 c = _tipos({k: v for k, v in b["c"].items() if k in ex[code] or k in ("dec", "pre", "suf", "sub", "note", "source")},
@@ -1426,6 +1528,22 @@ def fonte_livre(canal, titulo=""):
     return bool(c) and not vende_midia(canal, titulo)
 
 
+CIDADE_MAX_VIDEOS = int(os.environ.get("DG_CIDADE_MAX_VIDEOS", "2") or 2)   # 8/dez: generic city videos when it is only the setting
+
+
+def papeis(plano):
+    """8/dez: (main-subject subjects, generic-city subjects) when the ficha says the place is only the SETTING; (set(), set())
+    otherwise (a video about the place itself works exactly as before)."""
+    try:
+        A = plano["assuntos"]
+        if not PROM.cenario(FICHA):                                # 14/dez: the person in the title is the main subject
+            return {a for a, v in A.items() if PROM.mostra_pessoa(a, v, FICHA)}, set()
+        return ({a for a, v in A.items() if PROM.principal(a, v, FICHA)}, {a for a, v in A.items() if PROM.generico(a, v, FICHA)})
+    except Exception as e:                                         # noqa: BLE001 - blindagem: as before
+        LOG(f"  assunto principal: {type(e).__name__} — segue como antes")
+        return set(), set()
+
+
 def buscar_videos(plano, blocos_ok, h, work, n_assuntos=28, youtube=True):
     """YouTube search (yt-dlp, free) for the most-seen subjects; the AI reads each result list (title, channel, length)
     and keeps only a video likely to hold real footage of the subject — or none. Free stock after it (estoque.py)."""
@@ -1434,7 +1552,20 @@ def buscar_videos(plano, blocos_ok, h, work, n_assuntos=28, youtube=True):
         return json.loads(f.read_text(encoding="utf-8"))
     import yt_busca as YH
     uso = _uso(blocos_ok, h)
-    alvos = [a for a in sorted(uso, key=lambda a: -uso[a]) if plano["assuntos"].get(a, {}).get("yt")
+    princ, gener = papeis(plano)
+    gente = PROM.protagonista(FICHA) if FICHA else None            # 14/dez
+    dele = {a for a, v in plano["assuntos"].items() if PROM.mostra_pessoa(a, v, FICHA)} if gente else set()
+    if gente:
+        LOG(f"  personagem do título: {gente[0]} — {len(dele)} assuntos mostram a pessoa (na frente, sem banco grátis)")
+    for b_ in blocos_ok if princ else []:                          # 8/dez: a dish shown only as a beat ("ver") is on screen too
+        for v_ in b_.get("ver") or []:
+            if v_.get("assunto") in princ:
+                uso[v_["assunto"]] = uso.get(v_["assunto"], 0) + .5
+    peso = lambda a: uso[a] * (2 if a in princ else .5 if a in gener else 1)   # noqa: E731 - 8/dez: the subject first
+    if princ:
+        LOG(f"  assunto principal: {FICHA.get('assunto_principal')} — {len(princ)} assuntos na frente da cota de vídeos; "
+            f"cidade genérica ({len(gener)} assuntos) com no máximo {CIDADE_MAX_VIDEOS} vídeos")
+    alvos = [a for a in sorted(uso, key=lambda a: -peso(a)) if plano["assuntos"].get(a, {}).get("yt")
              and not plano["assuntos"][a].get("analogia")][:n_assuntos]
     travas = {}                                                    # 26/nov: subject -> the names its footage must carry
     try:
@@ -1443,6 +1574,8 @@ def buscar_videos(plano, blocos_ok, h, work, n_assuntos=28, youtube=True):
         LOG(f"  promessa: trava {type(e).__name__} — busca como antes")
     alvos += [a for a in sorted(travas, key=lambda a: -uso.get(a, 0)) if a not in alvos and uso.get(a)
               and plano["assuntos"][a].get("yt")][:10]           # a promised place is always searched
+    alvos += [a for a in sorted(princ, key=lambda a: -uso.get(a, 0)) if a not in alvos and uso.get(a)
+              and plano["assuntos"][a].get("yt")][:12]           # 8/dez: every dish on screen is searched too
     if travas:
         LOG(f"  promessa: {len(travas)} assuntos só aceitam filmagem do lugar certo: "
             + ", ".join(f"{a} ({travas[a][0]})" for a in list(travas)[:6]))
@@ -1463,6 +1596,13 @@ def buscar_videos(plano, blocos_ok, h, work, n_assuntos=28, youtube=True):
     else:
         with ThreadPoolExecutor(T_BUSCA) as ex:
             res = dict(ex.map(lambda a: (a, YH.search(plano["assuntos"][a]["yt"], n=8)), alvos))
+        fb.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    vazios = [a for a in alvos if a in princ and youtube and not res.get(a)]
+    if vazios:                                                     # 8/dez: "chana masala ladled into takeaway containers close
+        q_curta = lambda a: f"{gente[0]} highlights interview" if a in dele else " ".join(a.split("_")[:3]) + " cooking food close up"   # noqa: E731
+        with ThreadPoolExecutor(T_BUSCA) as ex:
+            for a, r in zip(vazios, ex.map(lambda a: YH.search(q_curta(a), n=8), vazios)):
+                res[a] = r
         fb.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     if youtube and FICHA:                                          # 26/nov: the promise's own searches (local language +
         try:                                                       # English), kept apart from the raw search file
@@ -1503,8 +1643,14 @@ def buscar_videos(plano, blocos_ok, h, work, n_assuntos=28, youtube=True):
             meus = [c for c in local if cita(c) and fonte_ok(a, c["channel"], c["title"])]
         else:                                                      # 26/nov: 'city', 'aerial', 'cinematic' no longer match
             chave = PROM.palavras_chave(plano["assuntos"][a]["yt"] + " " + plano["assuntos"][a]["desc"])   # another film's clip
+            chave -= PROM.PONTOS                                   # 8/dez: "South Asian" matched "South Africa"
             meus = [c for c in local if chave & PROM.palavras_chave(c["title"]) and fonte_livre(c["channel"], c["title"])]
+            if a in princ:                                         # 8/dez: "documents on the table" is not a dish
+                meus = [c for c in meus if PROM.contem(c["title"], FICHA.get("palavras_assunto") or [])]
             cita = lambda c: True                                  # noqa: E731
+        if a in dele:                                              # 14/dez: the person's own subject = the name in the title
+            meus = [c for c in local if PROM.contem(c["title"], gente[1]) and fonte_ok(a, c["channel"], c["title"])]
+            cita = lambda c: PROM.contem(c["title"] + " " + str(c.get("desc") or ""), gente[1])   # noqa: E731
         cs = meus + [c for c in res.get(a, []) if c["id"] and 20 <= c["dur"] <= 1200 and not any(v in c["title"].lower() for v in YH.VETO_TITLE)
                      and fonte_ok(a, c["channel"], c["title"]) and cita(c)]
         if not trv and FICHA:                                      # 26/nov: a subject that names the place - its own first
@@ -1519,10 +1665,14 @@ def buscar_videos(plano, blocos_ok, h, work, n_assuntos=28, youtube=True):
         elif trv:
             LOG(f"  promessa: {a}: nenhum vídeo com '{trv[0]}' no título — fotos reais e mapa no lugar (nunca outro lugar)")
     NL = "\n"
-    quer = {a: 2 if k < YT_DOIS else 1 for k, a in enumerate(listas)}      # listas follows alvos: the most seen first
+    quer = {a: 2 if (k < YT_DOIS or a in princ) and a not in gener else 1 for k, a in enumerate(listas)}      # listas follows alvos: the most seen first
     rot_trava = lambda a: (f" (LOCKED to the promised place {travas[a][0]}: only real footage of exactly {travas[a][0]}; "   # noqa: E731
                            "[] when none shows it - never another city or region)") if a in travas else ""
-    txt = (NL * 2).join(f"SUBJECT {a} (up to {quer[a]}): {plano['assuntos'][a]['desc']}{rotulo_epoca(plano['assuntos'][a])}{rot_trava(a)}" + NL + NL.join(
+    rot_princ = lambda a: (f" (THE PERSON OF THE TITLE: only footage that really shows {gente[0]}; games, interviews, press "   # noqa: E731
+                           "conferences and features are all good)") if a in dele else (" (MAIN SUBJECT of the video: cooking, recipe, kitchen and restaurant-food videos are GOOD b-roll here - "   # noqa: E731
+                           "their close-ups of the thing itself are what we need; it looks the same in any decade)") if a in princ else ""
+    txt = (NL * 2).join(f"SUBJECT {a} (up to {quer[a]}): {plano['assuntos'][a]['desc']}"
+                        f"{'' if a in princ else rotulo_epoca(plano['assuntos'][a])}{rot_trava(a)}{rot_princ(a)}" + NL + NL.join(
         f"  [{k}] {c['title']} | {c['channel']} | {int(c['dur'])}s | {c['views'] or 0} views" for k, c in enumerate(cs))
         for a, cs in listas.items())
     contexto_p = ""
@@ -1544,26 +1694,40 @@ def buscar_videos(plano, blocos_ok, h, work, n_assuntos=28, youtube=True):
     obj, nota = (llm.ask_json(pedido, effort="medium", timeout=600, tag="diretor_videos", tipo=dict, exige=lambda o: bool(o))
                  if listas else ({}, "sem resultados"))
     escolhidos, vistos = {}, set()
+    n_gen, n_ok, resp = [0], {}, {}
     for a, cs in listas.items():
         ks = (obj or {}).get(a, [])
-        ks = [ks] if isinstance(ks, int) else ks if isinstance(ks, list) else []
-        n_ok = 0
-        for k in ks:
-            if n_ok >= quer[a] or len(escolhidos) >= MAX_VIDEOS or not (isinstance(k, int) and 0 <= k < len(cs)):
-                continue
-            c = cs[k]
-            if c["id"] in vistos:
-                continue
-            vistos.add(c["id"])
-            n_ok += 1
-            guarda = c["dur"] if c["dur"] <= INTEIRO_ATE else SECAO_S
-            escolhidos[a if a not in escolhidos else f"{a}~{c['id']}"] = {
-                "id": c["id"], "titulo": c["title"], "canal": c["channel"], "dur": c["dur"], "views": c["views"], "assunto": a,
-                "mb": round(guarda * MB_POR_S), "ja_temos": (CLIPS / f"{c['id']}.mp4").exists(), **({"trava": True} if a in travas else {})}
+        resp[a] = [ks] if isinstance(ks, int) else ks if isinstance(ks, list) else []
+    # 8/dez: food in a city - first ONE video for every subject (the main subject first), then the second ones; before, the
+    # first 6 subjects took 2 each and the 18 were gone before the dishes
+    pp = sorted((a for a in listas if a in princ), key=lambda a: -peso(a) if a in uso else 0)
+    oo = [a for a in listas if a not in princ]
+    alterna = [x for par in zip_longest(pp, oo) for x in par if x]   # a dish, a place of the story, a dish...
+    voltas = [(1, alterna), (None, pp + oo)] if princ else [(None, list(listas))]
+    for teto, ordem in voltas:
+        for a in ordem:
+            cs = listas[a]
+            for k in resp[a]:
+                lim = quer[a] if teto is None else min(teto, quer[a])
+                if n_ok.get(a, 0) >= lim or len(escolhidos) >= MAX_VIDEOS or not (isinstance(k, int) and 0 <= k < len(cs)):
+                    continue
+                c = cs[k]
+                if c["id"] in vistos:
+                    continue
+                if a in gener and n_gen[0] >= CIDADE_MAX_VIDEOS:   # 8/dez: the setting city does not eat the quota
+                    continue
+                if a in gener:
+                    n_gen[0] += 1
+                vistos.add(c["id"])
+                n_ok[a] = n_ok.get(a, 0) + 1
+                guarda = c["dur"] if c["dur"] <= INTEIRO_ATE else SECAO_S
+                escolhidos[a if a not in escolhidos else f"{a}~{c['id']}"] = {
+                    "id": c["id"], "titulo": c["title"], "canal": c["channel"], "dur": c["dur"], "views": c["views"], "assunto": a,
+                    "mb": round(guarda * MB_POR_S), "ja_temos": (CLIPS / f"{c['id']}.mp4").exists(), **({"trava": True} if a in travas else {})}
     if EST.ligado():                                               # free stock for EVERY subject on screen (the user: "we
         com_yt = set(escolhidos)                                   # have Pexels, Pixabay... no block should sit on one
-        todos = [a for a in sorted(uso, key=lambda a: -uso[a]) if a in plano["assuntos"]
-                 and not de_epoca(plano["assuntos"][a]) and not plano["assuntos"][a].get("analogia")
+        todos = [a for a in sorted(uso, key=lambda a: -peso(a)) if a in plano["assuntos"]
+                 and a not in gener and a not in dele and (not de_epoca(plano["assuntos"][a]) or a in princ) and not plano["assuntos"][a].get("analogia")
                  and not plano["assuntos"][a].get("lugar") and a not in travas][:ESTOQUE_ASSUNTOS]   # stock is not THAT place   # picture") - stock is TODAY: not for a past era
 
         def consulta(a):
@@ -1615,8 +1779,29 @@ def buscar_fotos(plano, blocos_ok, h, work, reais=True):
     def s_foto(a):                                                     # the plan asked for a real photo of it
         return bool(plano["assuntos"].get(a, {}).get("foto"))
 
+    prota = PROM.protagonista(FICHA) if FICHA else None
+
     def um(a):
         q = consulta(a)
+        if prota and reais and PROM.mostra_pessoa(a, plano["assuntos"].get(a, {}), FICHA):   # 15/dez: banco gratis trazia
+            sobre = prota[0].replace(" Jr.", "").replace(" Sr.", "").split()[-1].lower()      # um desconhecido no lugar dela
+            achadas = []
+            for consulta_ in (q, prota[0], prota[0] + " in action", prota[0] + " career", prota[0] + " press conference"):
+                try:
+                    achadas += FR.buscar(consulta_, n=10, largura=330)
+                except Exception as e:                                   # noqa: BLE001
+                    LOG(f"  fotos {a}: {type(e).__name__}")
+                if len({c["url"] for c in achadas if sobre in str(c.get("titulo") or c.get("title")).lower()}) >= 14:
+                    break
+            vistas, boas = set(), []
+            for c in achadas:
+                t = str(c.get("titulo") or c.get("title"))
+                if sobre in t.lower() and c["url"] not in vistas:
+                    vistas.add(c["url"])
+                    boas.append(c)
+            i = sorted(x for x in plano["assuntos"] if PROM.mostra_pessoa(x, plano["assuntos"][x], FICHA)).index(a)
+            giro = (i * 3) % len(boas) if boas else 0                    # cada assunto comeca numa foto diferente
+            return a, (boas[giro:] + boas[:giro])[:6]   # 15/dez: até 14 fotos distintas dele, cada assunto começa numa
         try:
             cands = FR.buscar(q, n=4, largura=330) if reais and s_foto(a) else []
         except Exception as e:                                           # noqa: BLE001 - one search down is not fatal
@@ -1629,6 +1814,9 @@ def buscar_fotos(plano, blocos_ok, h, work, reais=True):
         out = {a: c for a, c in ex.map(um, alvos) if c}
     f.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
+
+
+_YT_VAGAS = threading.Semaphore(int(os.environ.get("DG_YT_VAGAS", "3") or 3))
 
 
 def baixar_video(vid, secao=SECAO_S, dur=0, item=None):
@@ -1649,7 +1837,14 @@ def baixar_video(vid, secao=SECAO_S, dur=0, item=None):
     args = ["yt-dlp", "-f", YH.FMT720, "--merge-output-format", "mp4", "--no-playlist", "--no-warnings", "--print-json"]
     args += (["-N", "8", "-o", str(tmp)] if inteiro else ["--download-sections", f"*0-{secao}", "-o", str(CLIPS / "%(id)s.%(ext)s")])
     try:
-        r = YH.sh(args + [f"https://www.youtube.com/watch?v={vid}"], timeout=420)
+        with _YT_VAGAS:                                                  # 15/dez: no máximo 3 downloads juntos, com pausa humana
+            time.sleep(random.uniform(0.4, 2.0))
+            r = YH.sh(args + [f"https://www.youtube.com/watch?v={vid}"], timeout=420)
+            if r.returncode and re.search(r"not a bot|Sign in|HTTP Error 40[13]|cookies", r.stderr or ""):
+                import youtube_conta                                      # a cópia dos cookies estragou: renova e tenta 1 vez
+                youtube_conta.renova(max_horas=0.03)
+                time.sleep(random.uniform(2, 5))
+                r = YH.sh(args + [f"https://www.youtube.com/watch?v={vid}"], timeout=420)
     except Exception as e:                                               # noqa: BLE001 - a stuck download: next video
         LOG(f"  vídeo {vid}: {type(e).__name__} — pulado")
         for p in CLIPS.glob(f"*{vid}*"):
@@ -1663,6 +1858,8 @@ def baixar_video(vid, secao=SECAO_S, dur=0, item=None):
                             "-movflags", "+faststart", str(final)], check=False)
             whole.unlink(missing_ok=True)
     info = next((json.loads(x) for x in (r.stdout or "").splitlines() if x.startswith("{")), {})
+    if r.returncode and not final.exists():                             # 15/dez: antes falhava calado
+        LOG(f"  vídeo {vid}: download falhou — {((r.stderr or '').strip().splitlines() or ['sem motivo'])[-1][:160]}")
     if info:
         (CLIPS / f"{vid}.source.json").write_text(json.dumps(
             {"id": vid, "title": info.get("title"), "channel": info.get("channel"), "handle": info.get("uploader_id"),
@@ -1756,13 +1953,18 @@ def _visao_json(imagens, pedido, tag, tipo=list, tentativas=2):
     return None
 
 
+TEXTO_POR_CIMA_MAX = float(os.environ.get("DG_TEXTO_POR_CIMA_MAX", "0.6") or 0.6)   # 8/dez: fracao de takes com escrita
+                                                                                     # por cima que descarta o video inteiro
+
+
 def escolher_tomadas(vid, a, plano, work):
     f = work / "tomadas" / f"{vid}.json"
     if f.exists():
         return json.loads(f.read_text(encoding="utf-8"))
     p = CLIPS / f"{vid}.mp4"
     sh, folha = tomadas(p, work / "tomadas")
-    ids = "\n".join(f"- {k}: {v['desc']}{rotulo_epoca(v)}" for k, v in plano["assuntos"].items())
+    princ = papeis(plano)[0]                                          # 8/dez: a dish looks the same in any decade
+    ids = "\n".join(f"- {k}: {v['desc']}{'' if k in princ else rotulo_epoca(v)}" for k, v in plano["assuntos"].items())
     prom = ""
     try:                                                              # 26/nov: the video's promise guides the judge
         trv = PROM.trava(a, plano["assuntos"].get(a, {}), FICHA) if FICHA else []
@@ -1774,8 +1976,8 @@ def escolher_tomadas(vid, a, plano, work):
     except Exception:                                                 # noqa: BLE001 - the judge as before
         prom = ""
     pedido = (prom + f"These are numbered shots (#n, length in seconds) from a YouTube video found for: {plano['assuntos'][a]['desc']}.\n"
-              "Our documentary needs clean b-roll. KEEP only shots that are real footage and have: no big on-screen text, "
-              "titles or subtitles; nobody talking to the camera; no black or blank frames; no heavy blur; no children; "
+              "Our documentary needs clean b-roll. KEEP only shots that are real footage and have: nothing written ON TOP of "
+              "the picture by the other channel's editor (see TEXT ON TOP below); nobody talking to the camera; no black or blank frames; no heavy blur; no children; "
               "and that truly SHOW the subject or its setting (reject unrelated content, lab specimens or body parts shown for "
               "another topic, maps and diagrams with labels)" + (
                   ", AND when the subject is a named real place, REJECT any shot that clearly does not look like that "
@@ -1786,20 +1988,41 @@ def escolher_tomadas(vid, a, plano, work):
               "ALSO reject any shot where a swastika, SS runes, a Nazi flag or eagle, armband, KKK robes or any other hate symbol "
               "is visible (YouTube would not like it). "
               "A SMALL channel logo or watermark that stays in the same corner is fine (we crop it away): report where it is.\n"
+              "TEXT ON TOP = anything the other channel ADDED over the footage: subtitles or captions of ANY size (also small "
+              "yellow/white lines at the bottom), a name/title strip (lower third), the channel's avatar, face badge or name, "
+              "subscribe / like / bell buttons, location pins or place labels, big titles. List EVERY shot that shows any of "
+              "these in \"texto_por_cima\" and do not keep them - ONLY when you can actually SEE that added text in that shot's picture (a person talking, a dark or plain shot is NOT text on top: judge those by the other rules). NOT text on top (keep these shots): words that are part of the "
+              "real scene - shop signs, street signs, menus, price tags, product labels, posters, banners - and the small "
+              "corner logo above.\n"
               "Return ONE JSON object: {\"logo\": \"top-left\" | \"top-right\" | \"bottom-left\" | \"bottom-right\" | "
-              "\"bottom\" (a strip of small text along the bottom) | \"\", \"tomadas\": [{\"n\": <int>, \"nota\": <1-5, how "
+              "\"bottom\" (a strip of small text along the bottom) | \"\", \"texto_por_cima\": [<n>, ...], \"tomadas\": [{\"n\": <int>, \"nota\": <1-5, how "
               "striking and cinematic>, \"assunto\": \"<the best matching subject id from the list>\", \"desc\": \"<what it "
               f"shows, max 8 words>\"}}]}}\nSubjects:\n{ids}")
     resp = (_visao_json([folha], pedido, f"diretor_tomadas_{vid}", tipo=dict) if sh else {}) or {}
     obj = resp.get("tomadas") if isinstance(resp.get("tomadas"), list) else []
     vf = ",".join(x for x in (recorte(p), LOGO_CROP.get(str(resp.get("logo") or "").strip().lower(), "")) if x)
+    # 8/dez (o aluno): escrita colocada POR CIMA da filmagem pelo outro canal (legenda gravada, faixa de nome, avatar,
+    # botao de inscricao, pino de lugar) nunca entra. Sai so o take com escrita; o video inteiro sai so quando a escrita
+    # aparece na maioria dos takes (o canal Sachvora: legenda em todo quadro, mesmo nos takes em que a folha nao mostra).
+    sujos = set()
+    for x in resp.get("texto_por_cima") or []:
+        try:
+            sujos.add(int(x))
+        except (TypeError, ValueError):
+            pass
+    sujos &= set(range(len(sh)))
+    if sh and len(sh) >= 4 and len(sujos) >= len(sh) * TEXTO_POR_CIMA_MAX:
+        LOG(f"  tomadas {vid}: escrita por cima em {len(sujos)} de {len(sh)} takes (legenda/botão/nome do outro canal): vídeo descartado")
+        obj = []
+    elif sujos:
+        LOG(f"  tomadas {vid}: {len(sujos)} take(s) com escrita por cima ficaram de fora")
     kept = []
     for o in obj:
         try:
             n = int(o["n"])
         except (KeyError, TypeError, ValueError):
             continue
-        if 0 <= n < len(sh):
+        if 0 <= n < len(sh) and n not in sujos:
             kept.append({"src": vid, "ss": sh[n][1], "len": sh[n][2], "vf": vf, "nota": int(o.get("nota") or 3),
                          "assunto": o.get("assunto") if o.get("assunto") in plano["assuntos"] else a, "desc": str(o.get("desc") or "")})
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -1821,7 +2044,7 @@ def _pega(url, dest):
 # that fails, or that no engine could judge, leaves the candidates: the subject's next photo, a stock photo or an AI picture
 # takes the block, never a hole.
 REAIS = ("commons", "archive.org")
-OLHO_SEGURANCA = ("agy", "codex", "gemini", "claude")    # Mac (17/nov): AGY Ultra (Flash) na frente, sem travar no Gemini grátis nem gastar Claude
+OLHO_SEGURANCA = ("gemini", "codex", "claude")    # Mac (17/nov): AGY Ultra (Flash) na frente, sem travar no Gemini grátis nem gastar Claude
 REGRA_TEXTO = ("SAFETY RULE - bar ONLY content for adults (18+). You cannot see these photos: judge each one by its title, "
                "description and categories AND by what you know of the artwork, statue or photograph they name (Botticelli's "
                "Birth of Venus, Michelangelo's David, Ingres' odalisques are nudes). Mark as unsafe a photo that probably SHOWS "
@@ -1915,7 +2138,9 @@ def escolher_fotos(cands, plano, work, img_dir, por_folha=6):
     from PIL import Image, ImageDraw, ImageFont
     f = work / "fotos.json"
     if f.exists():
-        return json.loads(f.read_text(encoding="utf-8"))
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if all(list(img_dir.glob(n + ".*")) for ns in d.values() for n in ns):   # 15/dez: a limpeza apaga as fotos:
+            return d                                                             # lista sem arquivo = escolher de novo
     pasta = work / "fotos"
     pasta.mkdir(parents=True, exist_ok=True)
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -1978,6 +2203,11 @@ def escolher_fotos(cands, plano, work, img_dir, por_folha=6):
         escolha = {}
         for r in ex.map(lambda ng: folha(*ng), enumerate(grupos)):
             escolha.update(r)
+    if FICHA and PROM.protagonista(FICHA):          # 15/dez: foto do acervo com o nome dela vale (o juiz recusava "pose")
+        for a in cands:
+            if not escolha.get(a) and PROM.mostra_pessoa(a, plano["assuntos"].get(a, {}), FICHA):
+                escolha[a] = [k for k in range(min(6, len(cands[a]))) if (a, k) in thumbs
+                              and cands[a][k].get("fonte") in ("commons", "archive.org")][:3]
     for t in thumbs.values():
         t.unlink(missing_ok=True)
 
@@ -2075,6 +2305,8 @@ PAR_MAX_S = 12.0          # Mac (14/nov): two graphics in a row are fine up to t
 ANIMADAS = {"K13", "K15", "K19", "K21", "K22", "K33", "K34", "K44", "K47", "K48", "K49", "K50", "K51", "K53", "K60", "K61",
             "K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77"}   # maps and charts keep moving: they may stay longer
 ANIMADA_MAX_S = 13.0
+ANIMADAS |= set(CASO_REAL)
+PRIORIDADE.update({"K75": 5, "K79": 5, "K80": 5, "K81": 5, "K87": 5, "K88": 4, "K84": 4, "K89": 4, "K83": 3, "K85": 3, "K86": 3, "K82": 3, "K78": 2})
 PECA_MAX_S = 9.0          # a graphic that cannot sit over footage and lasts longer than this becomes cuts
 PECA_HOOK_MAX_S = 7.0     # a graphic in the hook longer than this becomes fast cuts
 VISTO_S = 30.0            # a shot that looks like one shown within this many seconds waits for later
@@ -2520,8 +2752,12 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
     for a in livres:
         livres[a].sort(key=lambda s: -s["nota"])
     abre = [bb["assunto"] for bb in blocos_ok[:3] if bb["k"] == "cena"] + [blocos_ok[h]["assunto"]]
-    cenario = [x for x in dict.fromkeys(abre) if len(livres.get(x, [])) >= 4][:2]   # the film's place: its opening and
+    princ, gener = papeis(plano)                                      # 8/dez: food video in a city - the city is the setting
+    cenario = [x for x in dict.fromkeys(abre) if len(livres.get(x, [])) >= 4 and x not in gener][:2]   # the film's place: its opening and
                                                                                     # title shots, never a side topic
+    if princ:                                                         # 8/dez: the filler is the MAIN SUBJECT (the dishes), not
+        cenario = (cenario + sorted((x for x in livres if x in princ and len(livres[x]) >= 4 and x not in cenario),   # the
+                                    key=lambda x: -len(livres[x])))[:2]                                              # skyline
     desenhos, B, quadros = {}, [], _QUADROS
     quadros.clear()
     cota_v = [0, 0]                                                   # [blocos depois do hook, blocos com filmagem]
@@ -2557,6 +2793,13 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
 
     def _ia_nome(a, evita=()):
         """A variacao de IA do assunto menos usada (c_a, c_a_2 ... c_a_8), nunca uma de `evita`; cria o prompt dela."""
+        if FICHA and PROM.mostra_pessoa(a, plano["assuntos"].get(a, {}), FICHA):   # 14/dez: pessoa real nunca vira IA
+            reais = [n for k_, ns in (fotos or {}).items()
+                     if PROM.mostra_pessoa(k_, plano["assuntos"].get(k_, {}), FICHA) for n in ns if n not in evita]
+            if reais:                                                # a foto real dela menos usada, mesmo que volte
+                nome = min(reais, key=lambda n: (uso_bloco.get(n) == cur_i[0], usos_img.get(n, 0), ultimo_uso.get(n, -1e9)))
+                registra(nome)
+                return nome
         base = plano["assuntos"].get(a, {}).get("codex") or plano["assuntos"].get(a, {}).get("desc") or a
         sufs = [""] + [f"_{k}" for k in range(2, IA_VARIACOES + 1)]
         livres_ = [s_ for s_ in sufs if f"c_{a}{s_}" not in evita]
@@ -2927,8 +3170,9 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
                 for x in cenario:                                       # graphic on a still photo read as stuck)
                     if not cl and livres.get(x) and blocos_src.get(livres[x][0]["src"], 0) < 3:
                         cl = pega_shots(x, seg)
-                for x in sorted((x for x in livres if livres[x] and x != a and blocos_src.get(livres[x][0]["src"], 0) < 3),
-                                key=lambda x: (usados_src.get(livres[x][0]["src"], 0), -livres[x][0]["nota"])):   # (the best
+                for x in sorted((x for x in livres if livres[x] and x != a and blocos_src.get(livres[x][0]["src"], 0) < 3
+                                 and x not in gener),                  # 8/dez: never the setting city's drone as filler
+                                key=lambda x: (x not in princ, usados_src.get(livres[x][0]["src"], 0), -livres[x][0]["nota"])):   # (the best
                     # one alone came back 10 times: the same banknote all film long)
                     falta = seg - sum(float(c[2]) for c in cl)           # else / and the film's best unused footage
                     if falta <= 2.5 and len(cl) >= alvo:                # (dimmed behind the graphic), until the
@@ -3190,9 +3434,11 @@ def main():
             (work / "plano_ia.json").write_text(json.dumps(plano, ensure_ascii=False, indent=1), encoding="utf-8")
     except Exception as e:                                            # noqa: BLE001
         LOG(f"  idioma da tela: {type(e).__name__} {str(e)[:120]} — confira o idioma depois")
+    presenca_da_pessoa(plano, bl)
     blocos_ok, h, avisos = conferir(plano, bl, DICAS_EX, paragrafos)
     try:
         if corrige_pecas(plano, bl, avisos, work, fila_diretor()):   # Mac (13/nov): call 2, only when needed
+            presenca_da_pessoa(plano, bl)
             blocos_ok, h, avisos = conferir(plano, bl, DICAS_EX, paragrafos)
     except Exception as e:                                            # noqa: BLE001 - the plan as it was
         LOG(f"  conferência pelo diretor: {type(e).__name__} — segue o plano como estava")
@@ -3275,13 +3521,24 @@ def main():
             shots += kept
     tempos["4_baixar_e_olhar"] = round(time.time() - t0)
     LOG(f"4 vídeos: {sum(1 for g in got if g[2])} de {len(got)} baixados e olhados ({tempos['4_baixar_e_olhar']} s)")
+    yt_ = [g for g in got if not str(g[1]).startswith(("px_", "pb_"))]           # 14/dez: YouTube pediu "nao sou robo" e o
+    if len(yt_) >= 3 and not any(g[2] for g in yt_) and os.environ.get("DG_SEM_YOUTUBE_SEGUE") != "1":   # video saia so com banco
+        ex_fotos.shutdown(wait=False)
+        LOG(f"⛔ PAROU: o YouTube recusou os {len(yt_)} vídeos deste filme (bloqueio \"confirme que você não é um robô\"). "
+            "Sem eles não há cena real da pessoa nem do lugar. Espere algumas horas (ou troque de internet) e clique Continuar.")
+        import youtube_conta
+        youtube_conta.bloqueou(Path(job).parent.name, len(yt_))
+        raise SystemExit(5)
     fotos = fut_fotos.result()
     ex_fotos.shutdown()
     tempos["5_fotos_total"] = round(time.time() - t_fotos)
     fut_v.result()                                                    # the look (asked beside the search)
     duracoes = duracoes_da_voz(job, bl, pv) if pv or (Path(job) / "words.json").exists() else None
     B, desenhos, quadros = montar(bl, blocos_ok, h, plano, shots, fotos, duracoes)
-    if FICHA:                                                         # 26/nov: how much of the film shows what the title promised
+    if (os.environ.get("DOCGERAL_TEMA") or "").lower() == "casofile" and len(B) == len(bl):
+        import doc_pecas9
+        doc_pecas9.marca(B, bl)                    # Mac 14/dez: captions, years, figures and frames, from the words (no AI)
+    if FICHA:                                                        # 26/nov: how much of the film shows what the title promised
         try:
             ids_lugar = {v["id"] for v in videos.values() if v.get("trava")}
             fotos_lugar = {n for a_, ns in (fotos or {}).items() if PROM.trava(a_, plano["assuntos"].get(a_, {}), FICHA) for n in ns}
@@ -3297,6 +3554,23 @@ def main():
                     + (f" ⚠ abaixo de {minimo}%: pouca filmagem real de {nome} foi achada" if cob["total"] < minimo else ""))
         except Exception as e:                                        # noqa: BLE001 - a report only: never fatal
             LOG(f"  promessa: conferência {type(e).__name__} {str(e)[:100]}")
+        try:                                                          # 8/dez: food in a city - how much shows the FOOD
+            princ, gener = papeis(plano)
+            if princ:
+                def de(conj):
+                    ids = {v["id"] for v in videos.values() if v.get("assunto") in conj}
+                    imgs = {n for a_, ns in (fotos or {}).items() if a_ in conj for n in ns}
+                    imgs |= {n for n, q in (quadros or {}).items() if q.get("src") in ids}
+                    imgs |= {n for n in desenhos if any(n == f"c_{a_}" or n.startswith(f"c_{a_}_") for a_ in conj)}
+                    return PROM.cobertura(B, duracoes, bl, ids, imgs, h, PALAVRAS_POR_S)
+                cp, cg = de(princ), de(gener)
+                (work / "assunto_cobertura.json").write_text(json.dumps(
+                    {"assunto": FICHA.get("assunto_principal"), "principal": cp, "cidade_generica": cg,
+                     "assuntos_principais": sorted(princ), "cidade": sorted(gener)}, ensure_ascii=False, indent=1), encoding="utf-8")
+                LOG(f"  assunto principal: {cp['total']}% das cenas e {cp['hook']}% do hook mostram "
+                    f"{FICHA.get('assunto_principal')}; cidade genérica (drone, skyline, passeio): {cg['total']}%")
+        except Exception as e:                                        # noqa: BLE001 - a report only: never fatal
+            LOG(f"  assunto principal: conferência {type(e).__name__} {str(e)[:100]}")
     try:
         for m in fut_m.result():                                      # 'Manchetes' hook: headlines on its cut blocks
             if m["bloco"] < len(B) and B[m["bloco"]].get("k") == "cena":

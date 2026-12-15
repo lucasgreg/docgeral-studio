@@ -16,13 +16,13 @@ import base
 
 RAIZ = base.RAIZ if hasattr(base, "RAIZ") else Path(__file__).resolve().parent.parent
 PASTA = base.DADOS / "previa"
-TEMAS = ("dia", "grafite", "noite", "dossie", "arquivo", "natureza", "ciencia")
+TEMAS = ("dia", "grafite", "noite", "dossie", "casofile", "arquivo", "natureza", "ciencia")
 import os as _os
 _os.environ.setdefault("CADERNO_LANG", "pt")            # the gallery speaks the student's language (a video uses its own)
 MAO = {"K10", "K16", "K18", "K20", "K60", "K61"}                     # placed by hand on a picture: the plan never uses them
 DUR = 5.5
 _LOCK = threading.Lock()                               # doc_pecas keeps the look in globals: one page at a time
-NOVOS = {"K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77", "K60", "K40", "K41", "K42", "K43", "K44", "K45", "K46", "K47", "K48", "K49", "K50", "K51", "K53"}
+NOVOS = {"K78", "K79", "K80", "K81", "K82", "K83", "K84", "K85", "K86", "K87", "K88", "K89", "K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77", "K60", "K40", "K41", "K42", "K43", "K44", "K45", "K46", "K47", "K48", "K49", "K50", "K51", "K53"}
 EXEMPLO = {                                            # the new ones speak Portuguese, with the car test's own figures
     "K40": {"kicker": "NÚMERO", "n": "7", "name": "BYD DOLPHIN MINI", "sub": "69 MIL UNIDADES ATÉ OUTUBRO", "img": "@"},
     "K41": {"img": "@", "kicker": "EMPLACAMENTOS EM 2026", "value": "142.291", "sub": "JANEIRO A OUTUBRO"},
@@ -37,6 +37,18 @@ EXEMPLO = {                                            # the new ones speak Port
     "K51": {"kicker": "VEÍCULOS EMPLACADOS EM 2026", "value": "2.410.505", "sub": "ATÉ OUTUBRO"},
     "K53": {"kicker": "COMO CHEGAMOS AQUI", "itens": [["2020", "Pandemia trava as fábricas"], ["2023", "Os elétricos chegam"],
                                                      ["2026", "Recorde de vendas"]]},
+    "K78": {"imgs": ["@", "@", "@", "@"], "destaque": 2, "legenda": "A papelada"},
+    "K79": {"lugares": [[-73.8456, 40.6571, "HOWARD BEACH", "Queens"]]},
+    "K80": {"img": "@", "titulo": "Nos registros", "linhas": [["Nome", "John Gotti"], ["Cargo", "Vendedor", "ouro"], ["Era o FBI?", "Não", "nao"]]},
+    "K81": {"rotulo": "Estimativa do que ele ganhava", "valor": "US$ 10 milhões", "extra": "por ano", "pilha": "grande", "etiqueta": "US$ 11.400"},
+    "K82": {"img": "@", "frase": "Ele tem sorte que o avô", "destaque": "não está mais vivo.", "autor": "Lewis Kasman", "cargo": "amigo da família", "pessoa": ""},
+    "K83": {"img": "@", "nome": "John Gotti", "icone": "predio", "alvo": "Empresa de encanamento", "ligacao": "registrado como", "palavra": "Vendedor"},
+    "K84": {"img": "@", "anos": ["1984", "1985", "1986", "1987", "1988", "1989"], "carimbo": "Sem declaração", "topo": "Ano fiscal"},
+    "K85": {"titulo": "O salário oficial", "barras": [["1986", "US$ 11.400"], ["O mesmo em dinheiro de hoje", "US$ 33.500"]]},
+    "K86": {"img": "@", "titulo": "A casa de Old Westbury", "pontos": [["1990", "John Gotti é preso"], ["1996", "A casa é construída"]], "atual": 1},
+    "K87": {"img": "@", "rotulo": "Valor da casa para a prefeitura", "valor": "US$ 1.094.000", "nota": "hoje"},
+    "K88": {"img": "@", "bg": "@", "palavras": ["Família", "Gambino"], "legendas": ["Assumiu o comando"]},
+    "K89": {"titulo": "O mesmo nome", "retratos": [["@", "John Gotti", "o avô"], ["@", "John Gotti", "o neto, 23"]]},
     "K70": {"value": "US$ 14.870.000", "sub": "recompensa dos EUA pela captura · 2021"},
     "K71": {"img": "@", "palavra": "PROCURADO", "kicker": "VULGO", "nome": "EL MAYO", "linha": "Ismael Zambada García · cartaz da DEA",
             "carimbo": "NUNCA PRESO", "numero": "", "rotulo_numero": ""},

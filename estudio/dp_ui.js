@@ -48,7 +48,7 @@ async function avisoVoz(){
   if(!lista.length||c.erro){if(b)b.parentNode.removeChild(b);ultimoV="";return}
   if(!b){b=document.createElement("div");b.id="dp-voz";b.style.cssText="position:fixed;right:18px;top:18px;z-index:951;width:min(420px,92vw);display:flex;flex-direction:column;gap:10px;max-height:80vh;overflow:auto";document.body.appendChild(b)}
   const h=lista.map((e,i)=>`<div style="background:var(--el);border:1px solid var(--gold);border-radius:14px;padding:14px 16px;box-shadow:0 14px 40px rgba(0,0,0,.45)">
-   <div style="font-weight:700;margin-bottom:6px">🎙 Voz do DarkPlanner travada na API${lista.length>1?` <span class="rt-sub">(${i+1} de ${lista.length})</span>`:""}</div>
+   <div style="font-weight:700;margin-bottom:6px">🎙 Voz do DarkPlanner passou do tempo normal na API${lista.length>1?` <span class="rt-sub">(${i+1} de ${lista.length})</span>`:""}</div>
    <div class="rt-sub" style="margin-bottom:8px">Gere no <b>site</b>: voz <b>${esc(e.voz_nome||e.voz||"")}</b>, nome <b>${esc(e.nome)}</b>, colar o texto (${(+e.chars||0).toLocaleString("pt-BR")} caracteres). Deixe a <b>legenda palavra por palavra</b> ligada.<br>O estúdio acha o áudio pronto sozinho e segue. Esperando há ${e.min||0} min.</div>
    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="bt pq" data-dpv="nome" data-i="${i}">Copiar nome</button><button class="bt pq" data-dpv="texto" data-i="${i}">Copiar texto</button><button class="bt pq" data-dpv="site" data-i="${i}">Abrir site</button></div></div>`).join("");
   if(h!==ultimoV){b.innerHTML=h;ultimoV=h}
@@ -60,5 +60,45 @@ document.addEventListener("click",ev=>{
   if(x.dataset.dpv==="texto")return copia(e.texto||"","Texto da narração copiado.");
   if(x.dataset.dpv==="site")window.open(e.site||"https://app.darkplanner.com.br","_blank");
 });
-setInterval(()=>{cartao();aviso();avisoVoz()},4000);cartao();avisoVoz();
+/* 14/dez: YouTube pediu "confirme que você não é um robô" */
+async function avisoYT(){
+  if(document.visibilityState==="hidden")return;
+  const c=await API("/api/youtube");let b=$("#yt-aviso");
+  if(!c||c.erro||!c.bloqueado){if(b)b.parentNode.removeChild(b);return}
+  if(b)return;
+  b=document.createElement("div");b.id="yt-aviso";b.style.cssText="position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:960;width:min(460px,92vw);background:var(--el);border:2px solid var(--gold);border-radius:14px;padding:16px 18px;box-shadow:0 14px 40px rgba(0,0,0,.55)";
+  b.innerHTML=`<div style="font-weight:700;margin-bottom:6px">⚠ O YouTube pediu "confirme que você não é um robô"</div>
+   <div class="rt-sub" style="margin-bottom:10px">O vídeo <b>${esc(c.bloqueado.projeto)}</b> parou para não sair sem cenas reais.<br>1) Abrir a janela · 2) confirmar ou entrar numa conta Google (de preferência secundária) · 3) <b>Cmd+Q</b> nela · 4) Testar · 5) Continuar no vídeo.</div>
+   <div style="display:flex;gap:6px"><button class="bt pq" data-yt="abrir">Abrir janela do YouTube</button><button class="bt pq" data-yt="testar">Testar</button></div>`;
+  document.body.appendChild(b);
+}
+document.addEventListener("click",async ev=>{
+  const x=ev.target.closest("[data-yt]");if(!x)return;
+  if(x.dataset.yt==="testar")toast("Testando o YouTube…");
+  const r=await API("/api/youtube",{acao:x.dataset.yt});
+  if(r.erro)return toast(r.erro);
+  if(x.dataset.yt==="testar"){toast("Liberado! Clique em Continuar no vídeo.");avisoYT()}
+});
+/* 15/dez: central de avisos (problemas dos vídeos e atualizações) */
+let ultimoA="";
+async function avisosGerais(){
+  if(document.visibilityState==="hidden")return;
+  const c=await API("/api/avisos");const l=(c&&c.avisos)||[];let b=$("#dg-avisos");
+  if(!l.length){if(b)b.parentNode.removeChild(b);ultimoA="";return}
+  if(!b){b=document.createElement("div");b.id="dg-avisos";b.style.cssText="position:fixed;left:18px;bottom:18px;z-index:949;width:min(440px,92vw);max-height:60vh;overflow:auto;background:var(--el);border:2px solid var(--gold);border-radius:14px;padding:14px 16px;box-shadow:0 14px 40px rgba(0,0,0,.5)";document.body.appendChild(b)}
+  const h=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><b>⚠ ${l.length} aviso(s)</b><button class="bt pq" data-av="todos">Já vi todos</button></div>`+
+    l.map((a,i)=>`<div style="border-top:1px solid var(--hover);padding:8px 0"><div style="font-weight:700">${a.nivel==="erro"?"⛔":"⚠"} ${esc(a.titulo)}</div>
+      ${a.video?`<div class="rt-sub">${esc(a.video)}</div>`:""}<div class="rt-sub">${esc(a.texto)}</div>
+      <div style="display:flex;gap:6px;margin-top:6px">${a.acao==="atualizar"?`<button class="bt pq" data-av="atualizar">Atualizar agora</button>`:""}<button class="bt pq" data-av="um" data-i="${i}">Já vi</button></div></div>`).join("");
+  if(h!==ultimoA){b.innerHTML=h;ultimoA=h}
+  b._l=l;
+}
+document.addEventListener("click",async ev=>{
+  const x=ev.target.closest("[data-av]");if(!x)return;const l=$("#dg-avisos")._l;
+  if(x.dataset.av==="atualizar"){x.disabled=true;toast("Atualizando…");const r=await API("/api/avisos",{acao:"atualizar"});toast(r.erro||"Atualizado.");x.disabled=false}
+  else await API("/api/avisos",{ids:x.dataset.av==="todos"?l.map(a=>a.id):[l[+x.dataset.i].id]});
+  ultimoA="";avisosGerais();
+});
+setInterval(avisosGerais,5000);avisosGerais();
+setInterval(()=>{cartao();aviso();avisoVoz();avisoYT()},4000);cartao();avisoVoz();avisoYT();
 })();

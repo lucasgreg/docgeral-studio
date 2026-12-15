@@ -43,6 +43,8 @@ def fila(papel):
     out = []
     for x in raw.replace(";", ",").replace(">", ",").split(","):
         x = x.strip().lower().replace("gemini_api", "gemini").replace("nano", "agy")
+        if x == "agy" and os.environ.get("DG_USA_AGY") != "1":     # 10/dez: o aluno nao usa mais o AGY
+            continue
         if x in MODULOS and x not in out:
             out.append(x)
     return out

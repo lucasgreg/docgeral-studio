@@ -12,6 +12,7 @@ senão, por padrão, o Flow". A style that names no engine gets the Flow.
     pedido(style_id)     -> the settings a run needs (voz, musica, musica_db, opcoes, filas) or None
 """
 import json
+from pathlib import Path
 import os
 import re
 import time
@@ -27,7 +28,15 @@ PADRAO_OP = {"youtube": True, "fotos": True, "estoque": True, "ia": False, "moto
              "arte": "nao", "resolucao": "1080"}
 TRANSICOES = ("corte", "flash", "zoom", "misto")
 RITMOS = ("simples", "equilibrado", "intenso")   # Mac (13/nov): how much text and graphics land on screen
-TEMAS = ("auto", "dia", "noite", "grafite", "dossie", "arquivo", "natureza", "ciencia")      # Mac (13/nov): the look of the graphics (grafite = graphite + orange, the listicle look)
+def _temas():
+    """15/dez: os visuais vêm do próprio motor (doc_pecas.THEMES): visual novo já salva, sem lista para manter."""
+    s = (Path(__file__).resolve().parents[1] / "motor" / "doc_pecas.py").read_text(encoding="utf-8")
+    bloco = s[s.index("\nTHEMES = {"):]
+    bloco = bloco[:bloco.index("\n}") + 2]
+    return ("auto",) + tuple(re.findall(r'(?m)^    "([a-z0-9_]+)": \{', bloco))
+
+
+TEMAS = _temas()
 HOOKS = ("classico", "manchetes", "impacto", "cinema")   # Mac (14/nov): + 'impacto' (1st sentence on black, flash cuts)        # the opening of the video: 'classico' (as always) | 'manchetes' (v11's headlines)
 EFEITOS = ("narrativa", "contagem", "desligado")   # v21's film effects: where the story calls for them | by count | off
 FILMAGENS = ("muita", "normal", "pouca")           # v21: how much footage is downloaded

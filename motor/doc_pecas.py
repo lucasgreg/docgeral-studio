@@ -45,6 +45,10 @@ THEMES = {
     "dossie": {"bg": "#141619", "bgc": "#22262B", "old": "grayscale(1) contrast(1.12) brightness(.85)",
                "new": "saturate(.62) contrast(1.1) brightness(.86)", "dark": .7, "grain": .2, "vig": .5, "paper": False,
                "photo": "new", "amb": "#D23B2E", "pet": "#EFE8D6", "cor": "#D23B2E"},
+    # "casofile" (Mac, 14/dez): the true-crime reference - teal-black, gold + red, keywords on marker strokes (doc_pecas9)
+    "casofile": {"bg": "#0A0F11", "bgc": "#142429", "old": "grayscale(1) contrast(1.14) brightness(.9)",
+                 "new": "saturate(.66) contrast(1.1) brightness(.9)", "dark": .6, "grain": .16, "vig": .52, "paper": False,
+                 "photo": "new", "amb": "#EBB437", "pet": "#F0E9D2", "cor": "#D0252F"},
     # Mac (14/nov): more kinds of documentary
     "arquivo": {"bg": "#1C1712", "bgc": "#2C241B", "old": "sepia(.6) contrast(1.08) brightness(.9)",
                 "new": "sepia(.38) saturate(.8) contrast(1.05) brightness(.92)", "dark": .6, "grain": .32, "vig": .58, "paper": True,
@@ -1128,6 +1132,7 @@ import doc_pecas3  # noqa: E402,F401  — round 3 kept: charts over the subject'
 import doc_pecas5  # noqa: E402,F401
 import doc_pecas6  # noqa: E402,F401
 import doc_cena3d  # noqa: E402,F401
+import doc_pecas9  # noqa: E402,F401  — round 9 (Mac, 14/dez): the 'Caso Real' look (K78–K89)
 import doc_pecas7  # noqa: E402,F401  — round 7 (Mac, 14/nov): the investigative pack (K70–K77)  — the 3D scene engine (three.js), K60  — round 6 (Mac, 14/nov): animated 3D scenes - route, counter, timeline (K50, K51, K53)  — round 5 (Mac, 14/nov): 3D - globe, bars, photo in depth (K47–K49)
 import doc_pecas4  # noqa: E402,F401  — round 4 (Mac, 13/nov): data on screen, graphite + one accent (K40–K45)
 

@@ -41,6 +41,7 @@ RAIZ = AQUI.parent
 MOTOR = RAIZ / "motor"
 sys.path.insert(0, str(MOTOR))
 sys.path.insert(0, str(AQUI))
+import avisos  # noqa: E402
 import base  # noqa: E402
 import checar  # noqa: E402
 import entrega  # noqa: E402
@@ -48,6 +49,7 @@ import estilos  # noqa: E402
 import idioma  # noqa: E402
 import processos  # noqa: E402
 import roteirista  # noqa: E402   (Roteiros: gerador de roteiros ligado a fila de producao)
+import shorts  # noqa: E402   (Shorts, 8/dez: fatia o vídeo longo em Shorts verticais; trabalho pesado em shorts_motor.py)
 
 UI = AQUI / "ui.html"
 PLANO = RAIZ / "PLANO_DOCUMENTARIOS.html"
@@ -427,8 +429,8 @@ def _dispara(slug, ped, novo):
     if os.environ.get("DG_NANO") != "1":               # Mac (13/nov): sem Nano Banana (pela chave Gemini paga, cobraria imagem)
         fila_img = [x for x in fila_img if x != "nano"]
     env = _env_chaves(dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
-                           DG_FILA_TEXTO=ok(filas.get("texto"), NOME_MOTOR) or "deepseek,gemini,codex,agy,claude",   # Otimizado: DeepSeek API (centavos) → Gemini API → Codex (GPT Go) → AGY Pro Flash → Claude Pro
-                           DG_FILA_VISAO=ok(filas.get("visao"), ("codex", "claude", "gemini", "agy")) or "agy,codex,gemini,claude",  # AGY Pro Flash (Gemini 3.8) primeiro
+                           DG_FILA_TEXTO=ok(filas.get("texto"), NOME_MOTOR) or "deepseek,gemini,codex,claude",   # 10/dez: Codex poupado (limite de 5 h do Plus)   # Otimizado: DeepSeek API (centavos) → Gemini API → Codex (GPT Go) → AGY Pro Flash → Claude Pro
+                           DG_FILA_VISAO=ok(filas.get("visao"), ("codex", "claude", "gemini", "agy")) or "gemini,codex,claude",  # 10/dez: Gemini olha as tomadas; Codex so de reserva
                            DG_FILA_IMAGEM=ok(fila_img, ("codex", "nano", "flow")) or "flow,nano",
                            DG_ESTOQUE="1" if op.get("estoque", True) else "0", DOCGERAL_CREDITOS="1" if op.get("canal") else "0",
                            DG_CODEX_QUALIDADE=ped.get("qualidade") if ped.get("qualidade") in ("rapida", "equilibrada", "maxima")
@@ -441,7 +443,7 @@ def _dispara(slug, ped, novo):
                            DG_EFEITOS={"narrativa": "narrativa", "contagem": "contagem", "desligado": "0"}.get(
                                str(op.get("efeitos") or "narrativa"), "narrativa"),
                            DG_FILMAGEM=op.get("filmagem") if op.get("filmagem") in ("muita", "normal", "pouca") else "muita",
-                           DOCGERAL_TEMA=op.get("tema") if op.get("tema") in ("auto", "dia", "noite", "grafite", "dossie", "arquivo", "natureza", "ciencia") else "auto",
+                           DOCGERAL_TEMA=op.get("tema") if op.get("tema") in estilos.TEMAS else "auto",
                            DOCGERAL_LEGENDAS="0" if op.get("legenda") == "nao" else "1",
                            DG_TRANSICAO=op.get("transicao") if op.get("transicao") in ("corte", "flash", "zoom", "misto") else "corte",
                            DG_CENAS3D="1" if op.get("cenas3d") == "sim" else "0",
@@ -1097,116 +1099,6 @@ def estado():
             "config": le_json(CONFIG_F, {}), "rodando": rodando(), "ativos": ativos(), "checando": itens is None}
 
 
-def consumo_ia():
-    """Retorna o consumo de tokens/chamadas de cada IA: lê o CSV do agy_esp + o JSON
-    de motores fora do vídeo ativo + as filas configuradas. Zero deps externas."""
-    import csv, glob as _glob
-    resultado = {}
-
-    # --- 1. AGY: lê _agy_usage.csv gravado pelo agy_esp.py ---
-    agy_csv = os.path.join(base.MOTOR, "_agy_usage.csv")
-    if os.path.isfile(agy_csv):
-        try:
-            with open(agy_csv, newline="", encoding="utf-8") as f:
-                rows = list(csv.DictReader(f))
-            hoje = time.strftime("%Y-%m-%d")
-            chamadas = sum(1 for r in rows if r.get("iso", "").startswith(hoje))
-            tok_in  = sum(int(r.get("input", 0) or 0)   for r in rows if r.get("iso", "").startswith(hoje))
-            tok_out = sum(int(r.get("output", 0) or 0)  for r in rows if r.get("iso", "").startswith(hoje))
-            tok_think = sum(int(r.get("thinking", 0) or 0) for r in rows if r.get("iso", "").startswith(hoje))
-            erros   = sum(1 for r in rows if r.get("iso", "").startswith(hoje) and "INVALIDA" in (r.get("estado") or ""))
-            resultado["agy"] = {
-                "nome": "AGY Pro (Gemini Flash / Sonnet)",
-                "chamadas_hoje": chamadas,
-                "tokens_in": tok_in,
-                "tokens_out": tok_out,
-                "tokens_thinking": tok_think,
-                "tokens_total": tok_in + tok_out + tok_think,
-                "erros_hoje": erros,
-                "total_historico": len(rows),
-                "custo": "pago (cota Google/AGY)",
-            }
-        except Exception as ex:
-            resultado["agy"] = {"nome": "AGY Pro", "erro": str(ex)[:120], "custo": "pago"}
-    else:
-        resultado["agy"] = {"nome": "AGY Pro (Gemini Flash / Sonnet)", "chamadas_hoje": 0, "tokens_total": 0, "sem_dados": True, "custo": "pago"}
-
-    # --- 2. Claude: lê _claude_usage.csv gravado pelo claude_esp.py ---
-    claude_csv = os.path.join(base.MOTOR, "_claude_usage.csv")
-    if os.path.isfile(claude_csv):
-        try:
-            with open(claude_csv, newline="", encoding="utf-8") as f:
-                rows = list(csv.DictReader(f))
-            hoje = time.strftime("%Y-%m-%d")
-            chamadas = sum(1 for r in rows if r.get("hora", "").startswith(hoje.replace("-", "")))
-            tok_in  = sum(int(r.get("entrada", 0) or 0)      for r in rows if r.get("hora", "").startswith(hoje.replace("-", "")))
-            tok_cache_r = sum(int(r.get("cache_lido", 0) or 0) for r in rows if r.get("hora", "").startswith(hoje.replace("-", "")))
-            tok_cache_w = sum(int(r.get("cache_criado", 0) or 0) for r in rows if r.get("hora", "").startswith(hoje.replace("-", "")))
-            tok_out = sum(int(r.get("saida", 0) or 0)  for r in rows if r.get("hora", "").startswith(hoje.replace("-", "")))
-            tok_total = tok_in + tok_cache_r + tok_cache_w + tok_out
-            modelo = rows[-1].get("modelo", "sonnet") if rows else "sonnet"
-            resultado["claude"] = {
-                "nome": f"Claude Pro ({modelo})",
-                "chamadas_hoje": chamadas,
-                "tokens_in": tok_in,
-                "tokens_cache_read": tok_cache_r,
-                "tokens_cache_write": tok_cache_w,
-                "tokens_out": tok_out,
-                "tokens_total": tok_total,
-                "total_historico": len(rows),
-                "custo": "sua cota Claude Pro",
-            }
-        except Exception as ex:
-            resultado["claude"] = {"nome": "Claude Pro", "erro": str(ex)[:120], "custo": "sua cota Claude Pro"}
-    else:
-        resultado["claude"] = {"nome": "Claude Pro", "chamadas_hoje": 0, "tokens_total": 0, "sem_dados": True, "custo": "sua cota Claude Pro"}
-
-    # --- 3. Outras IAs: detecta uso pelo _motores_fora.json dos vídeos ativos ---
-    for slug in list(ativos())[:3]:
-        pasta_log = base.PROJETOS / slug / "run"
-        fora_f = pasta_log / "_motores_fora.json"
-        if fora_f.is_file():
-            try:
-                d = json.loads(fora_f.read_text(encoding="utf-8"))
-                for motor, papeis in d.items():
-                    if motor not in resultado:
-                        resultado[motor] = {"nome": motor.capitalize(), "chamadas_hoje": 0, "tokens_total": 0}
-                    for papel, info in (papeis or {}).items():
-                        if isinstance(info, dict) and info.get("motivo"):
-                            resultado[motor].setdefault("fora", {})[papel] = info.get("motivo", "")[:80]
-            except Exception:
-                pass
-
-    # --- 4. Status de cada IA conectada (motores disponíveis agora) ---
-    fila_txt = os.environ.get("DG_FILA_TEXTO", "deepseek,gemini,codex,claude,agy").split(",")
-    nomes_amig = {
-        "agy": "AGY Pro (Flash/Sonnet) — cota paga",
-        "claude": "Claude Pro — sua cota da sessão",
-        "codex": "Codex / GPT Go — cota ChatGPT",
-        "deepseek": "DeepSeek API — barato",
-        "gemini": "Gemini API — Flash grátis / Pro pago",
-    }
-    custo_map = {
-        "deepseek": "🟡 Barato (API)",
-        "gemini": "🟡 Flash grátis / Pro pago",
-        "codex": "🔴 Cota ChatGPT",
-        "claude": "🔴 Cota Claude Pro",
-        "agy": "🔴 Cota AGY/Google",
-    }
-    ordem = []
-    for pos, nome in enumerate(fila_txt, 1):
-        nome = nome.strip()
-        if not nome:
-            continue
-        item = resultado.setdefault(nome, {"nome": nomes_amig.get(nome, nome), "chamadas_hoje": 0, "tokens_total": 0})
-        item["posicao_fila"] = pos
-        item["nome_amigavel"] = nomes_amig.get(nome, nome)
-        item["custo_indicador"] = custo_map.get(nome, "⚪ Desconhecido")
-        ordem.append(nome)
-
-    return {"ias": resultado, "ordem_fila": ordem, "atualizado": time.strftime("%H:%M:%S")}
-
-
 def salva_chave(nome, valor, apagar=False):
     """Saves (or removes) one service's key. 27/set: the key is taken as pasted ("NAME=…", "Bearer …", quotes and
     labels out), shown to its own service first (testa_chave: a read-only call) and refused only when the SERVICE refuses
@@ -1514,6 +1406,15 @@ class H(BaseHTTPRequestHandler):
             if not p:
                 return self._manda(404, {"erro": "não achei"})
             return self._arquivo(p, mimetypes.guess_type(p.name)[0] or "application/octet-stream")
+        if u.path in ("/shorts/ui.js", "/shorts/ui.css"):              # Shorts: tela (JS e CSS ao lado do ui.html)
+            f = AQUI / ("shorts_ui.js" if u.path.endswith(".js") else "shorts_ui.css")
+            return self._manda(200, f.read_bytes(), "application/javascript; charset=utf-8" if u.path.endswith(".js") else "text/css; charset=utf-8")
+        m = re.match(r"^/shorts/arq/([A-Za-z0-9._-]+)/([A-Za-z0-9.]+)$", u.path)
+        if m:                                          # Shorts: o vídeo original (prévia do trecho) e os Shorts prontos
+            f = shorts.arquivo(m.group(1), m.group(2))
+            if not f:
+                return self._manda(404, {"erro": "não achei"})
+            return self._arquivo(f, "image/jpeg" if f.suffix.lower() == ".jpg" else "video/mp4")
         if u.path == "/dp/ui.js":                                      # Imagens pelo DarkPlanner: cartão em Configurações e aviso na tela
             return self._manda(200, (AQUI / "dp_ui.js").read_bytes(), "application/javascript; charset=utf-8")
         if u.path in ("/rot/ui.js", "/rot/ui.css"):                    # Roteiros: tela (JS e CSS ao lado do ui.html)
@@ -1528,6 +1429,11 @@ class H(BaseHTTPRequestHandler):
         if not u.path.startswith("/api/") or not self._api_ok():
             return self._manda(404, {"erro": "não achei"})
         q = dict(urllib.parse.parse_qsl(u.query))
+        if u.path.startswith("/api/shorts/"):
+            try:
+                return self._manda(200, shorts.handle("GET", u.path, q, None))
+            except Exception as e:                     # noqa: BLE001
+                return self._manda(400, {"erro": str(e)[:200]})
         if u.path.startswith("/api/rot/"):
             try:
                 return self._manda(200, roteirista.handle("GET", u.path, q, None))
@@ -1539,8 +1445,6 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path == "/api/estado":
                 return self._manda(200, estado())
-            if u.path == "/api/consumo":
-                return self._manda(200, consumo_ia())
             if u.path == "/api/progresso":
                 return self._manda(200, progresso(q.get("slug", "")))
             if u.path == "/api/videos":
@@ -1564,6 +1468,11 @@ class H(BaseHTTPRequestHandler):
                                                     pagina=int(q.get("pagina") or 1), por_pagina=int(q.get("por_pagina") or 1000)))
             if u.path == "/api/dp-imagens":
                 return self._manda(200, dp_imagens_conf())
+            if u.path == "/api/youtube":                  # 14/dez: "confirme que voce nao e um robo"
+                yt = _modulo("youtube_conta")
+                return self._manda(200, yt.estado() if yt else {})
+            if u.path == "/api/avisos":
+                return self._manda(200, {"avisos": avisos.lista()})
             if u.path == "/api/dp-voz":
                 return self._manda(200, dp_voz_espera())
             if u.path == "/api/darkplanner/vozes":
@@ -1604,8 +1513,17 @@ class H(BaseHTTPRequestHandler):
                 (base.MUSICAS / nome).write_bytes(corpo)
                 return self._manda(200, {"ok": True, "nome": nome})
             d = json.loads(self._corpo() or b"{}")
+            if u.path.startswith("/api/shorts/"):
+                return self._manda(200, shorts.handle("POST", u.path, {}, d))
             if u.path.startswith("/api/rot/"):
                 return self._manda(200, roteirista.handle("POST", u.path, {}, d))
+            if u.path == "/api/youtube":
+                yt = _modulo("youtube_conta")
+                return self._manda(200, (yt.abrir() if d.get("acao") == "abrir" else yt.testar()) if yt else {"erro": "indisponível"})
+            if u.path == "/api/avisos":
+                if d.get("acao") == "atualizar":
+                    return self._manda(200, avisos.atualizar(bool(ativos())))
+                return self._manda(200, avisos.dispensar(d.get("ids") or []))
             if u.path == "/api/dp-imagens":
                 return self._manda(200, dp_imagens_conf(d))
             if u.path in ("/api/gerar", "/api/fila/adicionar"):
@@ -1732,6 +1650,8 @@ def main():
     a = ap.parse_args()
     for d in (base.PROJETOS, base.MUSICAS, base.DADOS, base.CLIPS, entrega.OUTPUT):
         d.mkdir(parents=True, exist_ok=True)
+    avisos.liga()                                                # 15/dez: problemas e atualizações viram aviso
+    shorts.liga(_env_chaves)                                      # Shorts: as chaves das IAs vão para o shorts_motor
     roteirista.liga(fila_adiciona, estilos, checar.chaves)        # Roteiros: manda o roteiro pronto para esta fila
     roteirista._ENVIA["atualiza"] = fila_atualiza_roteiro
     if not a.sem_fila:

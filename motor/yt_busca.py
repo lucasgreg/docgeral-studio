@@ -5,6 +5,9 @@ downloaded until the director picks a video.
 Footage from YouTube belongs to its channel: a Content ID claim is possible on any of it. The studio says so on screen.
 """
 import json
+import random
+import threading
+import time
 import subprocess
 import sys
 
@@ -18,13 +21,21 @@ def sh(args, timeout=600):
     """Runs yt-dlp as `python -m yt_dlp` (installed with the studio's requirements; no PATH needed)."""
     if args and args[0] == "yt-dlp":
         args = [sys.executable, "-m", "yt_dlp"] + list(args[1:])
+        if "--print-json" in args:                             # 14/dez: download depois de "nao sou robo" confirmado
+            import youtube_conta
+            args[3:3] = youtube_conta.cookies_args()
     return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                           creationflags=NOWIN)
+
+
+_BUSCAS = threading.Semaphore(4)                  # 15/dez: buscas em ritmo de gente, não em rajada
 
 
 def search(query, n=12):
     """Metadata only: id, title, channel, length, views."""
     try:
+        with _BUSCAS:
+            time.sleep(random.uniform(0.3, 1.2))
         r = sh(["yt-dlp", "--dump-json", "--flat-playlist", "--no-warnings", "ytsearch%d:%s" % (n, query)], timeout=120)
     except Exception:                                          # noqa: BLE001 - a stuck search: no results, next subject
         return []

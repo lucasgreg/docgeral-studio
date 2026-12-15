@@ -829,6 +829,12 @@ def build(i, b, ws, s0, dur, words_plan):
             body += abertura_impacto(ws, s0, dur)
         elif i > 0 and not b.get("seq"):
             body += transicao(tipo_transicao(i))
+        if DP.THEME.get("name") == "casofile":                     # Mac 14/dez: captions/years/figures, no AI
+            import doc_pecas9 as P9
+            s = b.get("selo") or {}
+            if s.get("moldura") and not b.get("seq"):
+                body = P9.moldura(body)
+            body += P9.selo(s, words_plan, dur) + (P9.wipe() if s.get("wipe") else "")
         film = FX.camadas(i, fx, dur, fita=bool(clip and VHS and not b.get("seq")),
                           crt=bool(velho and clip and fx.get("crt", True)))   # light leak, dust or tape noise, the CRT
         return DP.page(body + film + caps + _sons(b, dur), exit=False)

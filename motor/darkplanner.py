@@ -100,6 +100,8 @@ def _baixa(url, destino, chave):
             os.replace(parcial, destino)
             return
         except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code in (403, 404, 410):   # 7/dez: o arquivo nao existe no CDN
+                raise ErroDP(f"o DarkPlanner não tem esse arquivo (HTTP {e.code})") from None
             if i == 3:
                 raise ErroDP(f"não consegui baixar o áudio do DarkPlanner ({type(e).__name__})") from None
             time.sleep(5.0 * (i + 1))
@@ -171,14 +173,154 @@ def limite_chars():
         return LIMITE_SEM_RESPOSTA
 
 
-def com_pausas(texto):
-    """Fish's own paragraph rule, written the way this API takes a pause."""
-    return fish.com_pausas(texto).replace(fish.PAUSA, '<break time="0.8s"/>')
+def com_pausas(texto, marca=""):
+    """14/dez: sem <break> - a voz pausa sozinha na pontuacao (a tag entre cada bloco somava 17% de silencio).
+    `marca` so para reconhecer audio ja pago com a regra antiga."""
+    t = fish.com_pausas(texto).replace(fish.PAUSA, marca or " ")
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
 def _segundos(t):
     h, m, s = t.strip().replace(",", ".").split(":")
     return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+VOZ_F0_CACHE = Path(__file__).resolve().parent.parent / "dados" / "cache_vozes" / "dp_f0.json"
+
+
+def _f0(arquivo, ini=0.0, dur=90.0):
+    """Tom mediano da voz (Hz) por autocorrelacao, so nos trechos com som. 0 = nao deu para medir."""
+    import numpy as np
+    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(ini), "-t", str(dur), "-i", str(arquivo), "-ac", "1",
+                        "-ar", "16000", "-f", "s16le", "-"], capture_output=True)
+    x = np.frombuffer(r.stdout, np.int16).astype(float)
+    sr, n, fs = 16000, 640, []
+    lo, hi = sr // 300, sr // 60
+    for i in range(0, len(x) - n, n):
+        q = x[i:i + n]
+        if np.sqrt((q ** 2).mean()) < 800:
+            continue
+        q = q - q.mean()
+        c = np.correlate(q, q, "full")[n - 1:]
+        k = lo + int(np.argmax(c[lo:hi]))
+        if c[k] > 0.4 * c[0]:
+            fs.append(sr / k)
+    return float(np.median(fs)) if len(fs) >= 40 else 0.0
+
+
+def confere_voz(mp3, voz, log=print):
+    """7/dez: compara o tom do audio entregue com a AMOSTRA oficial da voz (preview do DarkPlanner).
+    Fora de 0,72x..1,38x = outra voz (musica de fundo sobe ~20%). Sem amostra ou sem medida = passa (nunca trava por falta de dado)."""
+    if os.environ.get("DG_DP_CONFERE_VOZ", "1") == "0" or not voz:
+        return True, 0.0, 0.0
+    try:
+        cache = json.loads(VOZ_F0_CACHE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cache = {}
+    ref = float(cache.get(voz) or 0)
+    if not ref:
+        try:
+            import tempfile
+            with tempfile.TemporaryDirectory() as tmp:
+                a = Path(tmp) / "prev.mp3"
+                with urllib.request.urlopen(urllib.request.Request(
+                        f"https://audio.darkplanner.com.br/api/voices/{urllib.parse.quote(voz)}/preview",
+                        headers={"User-Agent": UA}), timeout=30) as r:
+                    a.write_bytes(r.read())
+                ref = _f0(a, 0, 60)
+            if ref:
+                cache[voz] = round(ref, 1)
+                VOZ_F0_CACHE.parent.mkdir(parents=True, exist_ok=True)
+                VOZ_F0_CACHE.write_text(json.dumps(cache), encoding="utf-8")
+        except Exception:                               # noqa: BLE001 - sem amostra: nao confere
+            ref = 0.0
+    if not ref:
+        return True, 0.0, 0.0
+    try:
+        f0 = _f0(mp3, 30, 120)
+    except Exception:                                   # noqa: BLE001
+        f0 = 0.0
+    if not f0:
+        return True, 0.0, ref
+    ok = 0.72 <= f0 / ref <= 1.38
+    log(f"  [darkplanner] voz conferida: tom {f0:.0f} Hz, amostra {ref:.0f} Hz -> {'mesma voz' if ok else 'OUTRA VOZ'}")
+    return ok, f0, ref
+
+
+WHISPER_MODELO = Path(__file__).resolve().parent.parent / "dados" / "whisper" / "ggml-base.bin"
+
+
+def _norm(w):
+    return re.sub(r"[^\w]", "", w.lower())
+
+
+def tempos_pelo_audio(mp3, texto, lang, log=print):
+    """7/dez: o DarkPlanner as vezes entrega o audio SEM a legenda (404 no CDN) e cada Continuar travava no mesmo ponto.
+    Aqui o whisper-cli (Homebrew, modelo em dados/whisper) ouve o audio; as palavras do TEXTO ENVIADO ganham o tempo da
+    palavra ouvida que casa com ela (difflib) e as que nao casam sao repartidas entre as vizinhas pelo tamanho."""
+    import difflib
+    import shutil
+    import tempfile
+    ws = [w for w in re.sub(r"<[^>]+>", " ", texto or "").split() if w.strip()]
+    if not ws:
+        raise ErroDP("texto vazio para marcar os tempos")
+    exe = shutil.which("whisper-cli") or "/opt/homebrew/bin/whisper-cli"
+    if not Path(exe).exists() or not WHISPER_MODELO.exists():
+        raise ErroDP("o DarkPlanner não mandou a legenda e falta o whisper-cli/modelo para marcar os tempos "
+                     "(brew install whisper-cpp; modelo em dados/whisper/ggml-base.bin)")
+    t0 = time.time()
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "a.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-ar", "16000", "-ac", "1", str(wav)], check=True)
+        idioma = (lang or "")[:2].lower() or "auto"
+        r = subprocess.run([exe, "-m", str(WHISPER_MODELO), "-f", str(wav), "-l", idioma, "-ml", "1", "-sow", "-oj",
+                            "-of", str(Path(tmp) / "w"), "-np", "-t", str(max(2, (os.cpu_count() or 4)))],
+                           capture_output=True, text=True)
+        try:
+            seg = json.loads((Path(tmp) / "w.json").read_text(encoding="utf-8", errors="replace"))["transcription"]
+        except (OSError, ValueError, KeyError):
+            raise ErroDP(f"o whisper-cli não conseguiu ouvir o áudio ({(r.stderr or '')[-200:]})") from None
+        dur = fish.duracao(wav) if hasattr(fish, "duracao") else 0
+    ouv = []
+    for x in seg:
+        t = (x.get("text") or "").strip()
+        if _norm(t):
+            ouv.append((_norm(t), x["offsets"]["from"] / 1000.0, x["offsets"]["to"] / 1000.0))
+    if not ouv:
+        raise ErroDP("o whisper-cli não ouviu nenhuma palavra no áudio do DarkPlanner")
+    a = [_norm(w) for w in ws]
+    tempo = [None] * len(ws)
+    sm = difflib.SequenceMatcher(None, a, [o[0] for o in ouv], autojunk=False)
+    for bl in sm.get_matching_blocks():
+        for k in range(bl.size):
+            o = ouv[bl.b + k]
+            tempo[bl.a + k] = (o[1], o[2])
+    casou = sum(1 for t in tempo if t)
+    fim_total = max(dur or 0, ouv[-1][2])
+    i = 0
+    while i < len(ws):                                  # buracos: reparte o tempo entre as ancoras pelo tamanho
+        if tempo[i]:
+            i += 1
+            continue
+        j = i
+        while j < len(ws) and not tempo[j]:
+            j += 1
+        ini = tempo[i - 1][1] if i > 0 else 0.0
+        fim = tempo[j][0] if j < len(ws) else fim_total
+        fim = max(fim, ini)
+        tot = sum(len(w) for w in ws[i:j]) or 1
+        pos = 0
+        for k in range(i, j):
+            s0 = ini + (fim - ini) * pos / tot
+            pos += len(ws[k])
+            tempo[k] = (s0, ini + (fim - ini) * pos / tot)
+        i = j
+    out = [{"word": w, "start": round(t[0], 3), "end": round(max(t[1], t[0]), 3)} for w, t in zip(ws, tempo)]
+    log(f"  [darkplanner] tempos marcados pelo áudio em {time.time() - t0:.0f} s: {casou}/{len(ws)} palavras ouvidas "
+        f"({100 * casou // len(ws)}%), o resto repartido")
+    if casou < len(ws) * 0.5:
+        raise ErroDP(f"o áudio do DarkPlanner não bate com o roteiro (só {casou} de {len(ws)} palavras ouvidas)")
+    return out
 
 
 def le_srt(texto):
@@ -205,7 +347,7 @@ PENDENTE_S = float(os.environ.get("DG_DP_PENDENTE_S") or 0)       # 0 = automati
 MAX_EXTRAS = int(os.environ.get("DG_DP_EXTRAS") or 0)
 # 2/dez: travou por SITE_S (60 s) -> aviso na tela + notificacao: o aluno gera o mesmo texto no site do DarkPlanner e o
 # estudio acha o audio pronto no historico da conta (/history, pelo TEXTO) e segue com ele. O pedido da API continua valendo.
-SITE_S = float(os.environ.get("DG_DP_SITE_S") or 60)
+SITE_S = float(os.environ.get("DG_DP_SITE_S") or 0)      # 0 = automatico pelo tamanho (9/dez); >0 fixa em segundos
 ESPERA_DIR = Path(__file__).resolve().parent.parent / "dados" / "dp_voz_espera"
 SITE_URL = "https://app.darkplanner.com.br"
 
@@ -255,7 +397,7 @@ def _abre_site(job_f, texto, voz, log):
         pass
     _avisa_mac("Doc Geral Studio · voz DarkPlanner travada",
                f"Gere no site: nome «{slug[:40]}», voz {nome_voz or voz[:8]}. Copie o texto no aviso do estúdio.")
-    log(f"  [darkplanner] a API travou: gere no SITE do DarkPlanner (voz {nome_voz or voz[:8]}, nome «{slug[:80]}», "
+    log(f"  [darkplanner] a API passou do tempo normal: gere no SITE do DarkPlanner (voz {nome_voz or voz[:8]}, nome «{slug[:80]}», "
         f"texto no aviso da tela). O estúdio acha o áudio pronto no histórico da conta e segue sozinho; o pedido da API continua valendo.")
 
 
@@ -302,6 +444,9 @@ def _gera(texto, voz, chave, job_f, h, log, lang=""):
     payload["model"] = "eleven_multilingual_v2"
 
     # tempo normal medido: 24-31 mil caracteres levaram 90-110 s -> ~4 s por mil; so se considera PARADO bem acima disso
+    # 9/dez: o aviso do site vinha aos 60 s e a voz Max (54-235 s normais; 15-20 mil caracteres: 54-169 s) gastava 2 audios por video.
+    # Agora so depois do pior tempo normal medido: 120 s + 6 s por mil caracteres (15 mil = 3,5 min; 36 mil = 5,6 min; teto 6 min).
+    site_s = SITE_S or min(360.0, 120.0 + 6.0 * len(texto) / 1000)
     pendente_s = PENDENTE_S or max(75.0, min(240.0, 25 + 7.0 * len(texto) / 1000))
 
     def pede():
@@ -352,7 +497,7 @@ def _gera(texto, voz, chave, job_f, h, log, lang=""):
                     ruim = (st, d)
             if vencedor or not jobs:
                 break
-            if not site and SITE_S > 0 and all(ult[j] in ("pending", "queued", "") and time.time() - desde[j] > SITE_S for j in jobs):
+            if not site and site_s > 0 and all(ult[j] in ("pending", "queued", "") and time.time() - desde[j] > site_s for j in jobs):
                 site = True
                 _abre_site(job_f, texto, voz, log)
             parados = all(ult[j] in ("pending", "queued", "") and time.time() - desde[j] > pendente_s for j in jobs)
@@ -391,6 +536,14 @@ def pedaco(texto, n, voz, pasta, log=print, lang=None):
     wav, js, job_f = pasta / f"dp{n:03d}.wav", pasta / f"dp{n:03d}.json", pasta / f"dp{n:03d}.job.json"
     enviado = com_pausas(fala.preparar(texto, lang or os.environ.get("CADERNO_LANG") or "en"))
     h = hashlib.sha256(f"{voz}|{fish.velocidade()}|{enviado}".encode("utf-8")).hexdigest()
+    antigo = com_pausas(fala.preparar(texto, lang or os.environ.get("CADERNO_LANG") or "en"), '<break time="0.8s"/>')
+    h_antigo = hashlib.sha256(f"{voz}|{fish.velocidade()}|{antigo}".encode("utf-8")).hexdigest()
+    for arq_ in (js, job_f):                           # parte ja pedida/paga com as tags: continua com o mesmo texto
+        try:
+            if json.loads(arq_.read_text(encoding="utf-8")).get("hash") == h_antigo:
+                enviado, h = antigo, h_antigo
+        except (OSError, ValueError):
+            pass
     try:
         d = json.loads(js.read_text(encoding="utf-8"))
         if d.get("hash") == h and wav.exists():
@@ -405,15 +558,40 @@ def pedaco(texto, n, voz, pasta, log=print, lang=None):
         ja_pedido = False
     if not ja_pedido:                                  # a job already paid for is never stopped here
         confere_idioma(voz, lang or os.environ.get("CADERNO_LANG") or "", chave)
-    urls = _gera(enviado, voz, chave, job_f, h, log, lang or os.environ.get("CADERNO_LANG") or "")
-    if not urls.get("audio_url") or not (urls.get("srt_palavra_url") or urls.get("srt_url")):
-        raise ErroDP("o DarkPlanner terminou o áudio, mas não mandou os arquivos")
     mp3, srt = pasta / f"dp{n:03d}.mp3", pasta / f"dp{n:03d}.srt"
-    _baixa(urls["audio_url"], mp3, chave)
-    _baixa(urls.get("srt_palavra_url") or urls["srt_url"], srt, chave)
-    words = le_srt(srt.read_text(encoding="utf-8-sig", errors="replace"))
+    for tentativa in range(2):                         # 7/dez: o DarkPlanner ja entregou OUTRA voz (Whirlpool): confere
+        urls = _gera(enviado, voz, chave, job_f, h, log, lang or os.environ.get("CADERNO_LANG") or "")
+        if not urls.get("audio_url"):
+            raise ErroDP("o DarkPlanner terminou o áudio, mas não mandou os arquivos")
+        _baixa(urls["audio_url"], mp3, chave)
+        ok, f0, ref = confere_voz(mp3, voz, log)
+        if ok:
+            break
+        msg = (f"o DarkPlanner entregou OUTRA voz (tom {f0:.0f} Hz; a amostra da voz escolhida tem {ref:.0f} Hz)")
+        job_f.unlink(missing_ok=True)                  # o audio errado nunca e reaproveitado
+        mp3.unlink(missing_ok=True)
+        if tentativa == 0 and os.environ.get("DG_DP_REPEDE_VOZ", "1") != "0":
+            log(f"  [darkplanner] {msg}: descartei e pedi o áudio de novo (gasta 1 áudio do limite diário)")
+            continue
+        raise ErroDP(msg + ": descartei; clique Continuar para pedir de novo")
+    words, motivo = [], ""
+    for k in ("srt_palavra_url", "srt_url", "srt_tempo_url"):     # 7/dez: legenda que falta no CDN nao trava mais o video
+        if not urls.get(k):
+            continue
+        try:
+            _baixa(urls[k], srt, chave)
+            words = le_srt(srt.read_text(encoding="utf-8-sig", errors="replace"))
+        except ErroDP as e:
+            motivo = str(e)
+            continue
+        if words:
+            if k != "srt_palavra_url":
+                log(f"  [darkplanner] sem a legenda palavra por palavra; usei a {k.replace('_url', '')}")
+            break
     if not words:
-        raise ErroDP("a legenda do DarkPlanner veio vazia: sem ela o vídeo não acompanha a voz")
+        log(f"  [darkplanner] o DarkPlanner não entregou a legenda ({motivo or 'vazia'}): "
+            "o estúdio ouve o áudio e marca o tempo de cada palavra sozinho")
+        words = tempos_pelo_audio(mp3, enviado, lang or os.environ.get("CADERNO_LANG") or "", log)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-ar", "44100", "-ac", "1", str(wav)], check=True)
     js.write_text(json.dumps({"hash": h, "words": words}, ensure_ascii=False), encoding="utf-8")
     log(f"  [darkplanner] parte {n}: {fish.duracao(wav):.0f} s, {len(words)} palavras")

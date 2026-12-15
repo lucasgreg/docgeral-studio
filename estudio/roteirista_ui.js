@@ -5,7 +5,7 @@
 if(typeof SECOES==="undefined"||typeof API!=="function") return;
 
 const R={e:{canais:[],referencias:[],jobs:[],historico:[],estilos:[],presets:{},roles:{},agora:0,deepseek:false},skew:0,view:"home",cur:null,tab:"rot",fila:[],ver:null,conex:null};
-const DUR={1500:"~10 min",3000:"~20 min",4500:"~30 min",6000:"~40 min",7500:"~50 min",9000:"~1h",12000:"~1h20",18000:"~2h",27000:"~3h"};
+const DUR={1500:"~10 min",3000:"~20 min",3750:"~25 min",4500:"~30 min",6000:"~40 min",7500:"~50 min",9000:"~1h",12000:"~1h20",18000:"~2h",27000:"~3h"};
 const PROV={"agy-cli":"AGY Ultra","claude-cli":"Claude","codex-cli":"ChatGPT",deepseek:"DeepSeek",anthropic:"Anthropic API",openai:"OpenAI API"};
 const ROLES={plan:"Plano / estrutura",draft:"Escrita dos capítulos",qa:"Revisão",desc:"Descrição",blueprint:"Análise de referência e guia cultural",research:"Pesquisa web (agy-cli, codex-cli ou claude-cli)"};
 const agora=()=>Date.now()/1000+R.skew;
@@ -42,8 +42,32 @@ async function poll(){
   const e=await API("/api/rot/estado");if(e.erro)return;
   R.skew=e.agora-Date.now()/1000;R.e=e;
   const n=e.jobs.filter(j=>j.status==="rodando"&&j.tipo==="roteiro").length;
-  $("#rt-bdg").innerHTML=n?`<span class="pill on" style="padding:3px 8px;font-size:9px"><i></i>${n}</span>`:"";
+  $("#rt-bdg").innerHTML=n?`<span class="pill on" style="padding:3px 8px;font-size:11px"><i></i>${n}</span>`:"";
   if(ativo())dinamico();
+  perguntaClaude(e.jobs||[]);
+}
+/* 7/dez: as outras IAs sem cota → o trabalho PAUSA e pergunta antes de gastar o limite do Claude (aparece em qualquer tela) */
+function botoesClaude(j){
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+   <button class="bt" style="border-color:rgba(var(--gold-rgb),.7);color:var(--gold2)" data-rt="claude-resp" data-j="${j.id}" data-e="tentar" title="Colocou crédito ou renovou a IA? Tenta de novo">↻ Tentar de novo</button>
+   <button class="bt" data-rt="claude-resp" data-j="${j.id}" data-e="gpt" title="O ChatGPT (Codex) assume este roteiro até o fim">Continuar com o GPT</button>
+   <button class="bt" data-rt="claude-resp" data-j="${j.id}" data-e="claude" title="Usa o Claude até o fim DESTE roteiro: gasta o seu limite de 5 h">Continuar com o Claude</button>
+   <button class="bt pq" data-rt="claude-resp" data-j="${j.id}" data-e="cancelar">Cancelar</button></div>`}
+function perguntaClaude(jobs){
+  const pend=jobs.filter(j=>j.pede_claude);
+  let box=document.getElementById("rt-claude-pop");
+  if(!pend.length){if(box)box.remove();return}
+  if(!box){box=document.createElement("div");box.id="rt-claude-pop";
+    box.style.cssText="position:fixed;right:20px;bottom:20px;z-index:10000;max-width:460px;display:flex;flex-direction:column;gap:10px";
+    document.body.appendChild(box)}
+  const h=pend.map(j=>{const p=j.pede_claude;return `<div class="card" style="margin:0;padding:16px 18px;border:1px solid rgba(var(--gold-rgb),.6);box-shadow:0 10px 30px rgba(0,0,0,.45)">
+   <div style="font-weight:700;margin-bottom:4px">⏸ Roteiro pausado: sem IA de reserva</div>
+   <div class="rt-sub"><b>${esc(j.titulo)}</b> · etapa: ${esc(p.etapa)}</div>
+   <div class="rt-sub" style="margin-top:6px">As outras IAs não responderam${(p.motivos||[]).length?":":"."}</div>
+   ${(p.motivos||[]).map(m=>`<div class="rt-sub" style="opacity:.8">• ${esc(m)}</div>`).join("")}
+   <div class="rt-sub" style="margin-top:6px"><b>Continuar com o GPT</b> passa o texto para o ChatGPT. Se colocou crédito no DeepSeek, clique em <b>Tentar de novo</b>. <b>Continuar com o Claude</b> usa o seu limite de 5 h até o fim deste roteiro (pesquisa na web pelo Claude gasta muito).</div>
+   ${botoesClaude(j)}</div>`}).join("");
+  if(box._h!==h){box.innerHTML=h;box._h=h}
 }
 setInterval(()=>{if(document.visibilityState!=="hidden")poll()},2500);
 setInterval(()=>$$(".rt-tm").forEach(x=>x.textContent=fmt(agora()-(+x.dataset.s))),1000);
@@ -78,6 +102,7 @@ function jobHtml(j){
     if(pr&&pr.pode){const m=(pr.nomes||[]).length;
       bt=`<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="rt-sub">Seguir com</span><input type="number" min="2" max="${m}" value="${m}" id="rt_pn_${j.id}" style="width:70px"><span class="rt-sub">${esc(pr.item||"itens")} (o que já foi verificado: ${esc((pr.nomes||[]).join(", "))})</span><button class="bt pq" data-rt="continuar-parado" data-j="${j.id}">Ajustar o título e continuar</button></div>`}
     return `<div class="rt-job">${t}<div class="rt-err">${esc(j.erro)}</div>${bt}</div></div>`}
+  if(j.pede_claude)return `<div class="rt-job">${t}<div class="rt-warn">⏸ pausado na ${esc(j.pede_claude.etapa)}: as outras IAs não responderam. Escolha:</div>${botoesClaude(j)}</div></div>`;
   return `<div class="rt-job">${t}<div class="rt-sub">${esc(j.ultima)}</div>${etapasHtml(j.etapas,agora())}<div class="rt-bar"><i></i></div></div>
    <span class="rt-tm" data-s="${j.inicio||j.criado}"></span><span class="rt-etapa">${esc(j.etapa)}</span></div>`;
 }
@@ -89,8 +114,8 @@ function prontoHtml(h){
   const p=h.producao||{},c=R.e.canais.find(x=>x.id===h.profile);
   const url=`/rot/arq/${h.dir}`;
   const prod=p.ok?`<span class="rt-ok">✓ enviado para a produção</span> <button class="bt pq" data-rt="enviar" data-dir="${h.dir}" data-reenvia="1" title="Mandar de novo">↻</button> <button class="bt pq" data-ir="estudio/andamento">ver andamento</button>`
-    :`<button class="bt pq" style="border-color:rgba(233,185,73,.6);color:var(--gold2)" data-rt="enviar" data-dir="${h.dir}">▶ Enviar para produção</button>`;
-  return `<div class="rt-job" data-dir="${h.dir}"><label class="rt-sel" style="display:flex;align-items:center;gap:8px;margin-right:8px"><input type="checkbox" class="rt_hist_sel" data-dir="${h.dir}"><span style="font-size:14px">☐</span></label><div class="t">${h.adaptado_de?`<div class="rt-langtop"><span class="rt-badge-adapt" style="background:var(--gold);color:#000;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700">${esc((h.lang_iso||"").toUpperCase())}</span> · ${esc(h.idioma||"")}</div>`:""}${h.ordem&&!h.adaptado_de?`<span class="rt-etapa">${h.ordem}${h.lote_n?"/"+h.lote_n:""}</span> `:""}${h.adaptado_de?"":`<span class="rt-lang">${esc(h.lang_iso?h.lang_iso.toUpperCase():"")} ${esc(h.idioma||"")}</span> `}<b>${esc(h.title)}</b>${h.venda?' <span class="rt-etapa">com venda</span>':""}${c&&R.view!=="canal"?` <span class="rt-sub">· ${esc(c.name)}</span>`:""}
+    :`<button class="bt pq" style="border-color:rgba(var(--gold-rgb),.6);color:var(--gold2)" data-rt="enviar" data-dir="${h.dir}">▶ Enviar para produção</button>`;
+  return `<div class="rt-job" data-dir="${h.dir}"><label class="rt-sel" style="display:flex;align-items:center;gap:8px;margin-right:8px"><input type="checkbox" class="rt_hist_sel" data-dir="${h.dir}"><span style="font-size:14px">☐</span></label><div class="t">${h.adaptado_de?`<div class="rt-langtop"><span class="rt-badge-adapt" style="background:var(--gold);color:#000;padding:2px 6px;border-radius:4px;font-size:11.5px;font-weight:700">${esc((h.lang_iso||"").toUpperCase())}</span> · ${esc(h.idioma||"")}</div>`:""}${h.ordem&&!h.adaptado_de?`<span class="rt-etapa">${h.ordem}${h.lote_n?"/"+h.lote_n:""}</span> `:""}${h.adaptado_de?"":`<span class="rt-lang">${esc(h.lang_iso?h.lang_iso.toUpperCase():"")} ${esc(h.idioma||"")}</span> `}<b>${esc(h.title)}</b>${h.venda?' <span class="rt-etapa">com venda</span>':""}${c&&R.view!=="canal"?` <span class="rt-sub">· ${esc(c.name)}</span>`:""}
    <div class="rt-sub">${h.words.toLocaleString("pt-BR")} palavras · feito em <b>${fmt(h.seconds)}</b> · ${new Date(h.created*1000).toLocaleString("pt-BR")}</div>
    ${etapasHtml([],0,h.timeline)}<div class="rt-sub" style="margin-top:3px">${usoHtml(h.usage)}</div>
    ${seloDados(h)}${p.ok===false&&p.erro?`<div class="rt-err">produção recusou: ${esc(p.erro)}</div>`:""}</div>
@@ -148,7 +173,7 @@ function evLista(){
   const vs=E.vozes.filter(v=>(E.todos||!E.iso||v.idioma===E.iso||v.multilingue)&&(!E.fav||E.favs.has(v.id))&&(!q||(v.nome+" "+v.sotaque+" "+v.genero).toLowerCase().includes(q)))
     .sort((a,b)=>(E.favs.has(b.id)-E.favs.has(a.id))||a.nome.localeCompare(b.nome));
   const top=box.scrollTop;
-  box.innerHTML=`${E.iso&&!E.todos&&E.evOrigem!=="enviar"?`<div class="rt-warn" style="margin-bottom:8px;padding:8px;background:rgba(233,185,73,.15);border:1px solid var(--gold);border-radius:8px;font-size:12px">⚠ <b>Atenção:</b> As prévias do DarkPlanner <b>não mudam de idioma</b> — todas tocam em PT-BR. A voz <b>final no vídeo</b> sai no idioma correto. O Fish Audio tem prévias corretas por idioma.</div>`:""}${vs.map(v=>`<div class="rt-voz ${E.sel===v.id?"on":""}" data-rt="voz-sel" data-id="${esc(v.id)}">
+  box.innerHTML=`${E.iso&&!E.todos&&E.evOrigem!=="enviar"?`<div class="rt-warn" style="margin-bottom:8px;padding:8px;background:rgba(var(--gold-rgb),.15);border:1px solid var(--gold);border-radius:8px;font-size:12px">⚠ <b>Atenção:</b> As prévias do DarkPlanner <b>não mudam de idioma</b> — todas tocam em PT-BR. A voz <b>final no vídeo</b> sai no idioma correto. O Fish Audio tem prévias corretas por idioma.</div>`:""}${vs.map(v=>`<div class="rt-voz ${E.sel===v.id?"on":""}" data-rt="voz-sel" data-id="${esc(v.id)}">
     <button class="rt-voz-play" data-rt="voz-play" data-id="${esc(v.id)}" title="${v.multilingue?'Voz multilíngue — a prévia é genérica (PT-BR), mas a voz final sai no idioma do roteiro':'Ouvir a amostra'}" type="button">▶</button>
     <div class="rt-voz-nome"><b>${E.favs.has(v.id)?'<span class="rt-voz-fav">★</span> ':""}${esc(v.nome)}</b>
       <span class="rt-sub">${[v.sotaque,v.genero==="male"?"masculina":v.genero==="female"?"feminina":v.genero,E.estilo===v.id?"voz do estilo":"",v.multilingue?"🌐 multilíngue":"",v.idioma&&E.iso&&v.idioma!==E.iso&&!v.multilingue?"idioma da voz: "+v.idioma.toUpperCase():""].filter(Boolean).map(esc).join(" · ")}</span></div>
@@ -197,6 +222,7 @@ function popEditarTitulo(dir){
   const h=R.e.historico.find(x=>x.dir===dir)||{};
   popup(`✏️ Editar título`,`<p class="dica" style="margin:0 0 10px">Roteiro: <b>${esc(h.idioma||"")}</b> · ${esc(h.title||"")}</p>
    <label class="eyebrow">Novo título</label><input type="text" id="rt_ed_tit" value="${esc(h.title||"")}" style="width:100%;font-size:14px">
+   <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px"><input type="checkbox" id="rt_ed_ajusta" checked style="margin-top:3px"><span><b>Ajustar o roteiro ao novo título</b> (IA, ~1 min, sem escrever de novo): troca o gancho, o tratamento do público e o fecho; o conteúdo e os fatos ficam iguais. Guarda uma cópia do texto antigo.</span></label>
    <div class="rt-ctrl"><button class="rt-ouro" data-rt="salvar-titulo" data-dir="${esc(dir)}">Salvar</button></div>`);
 }
 const viewerHtml=`<div class="card rt-viewer" style="display:none"></div>`;
@@ -306,7 +332,7 @@ function desenha(){
         <div><label class="eyebrow">Texto personalizado (opcional)</label><input type="text" id="rt_qr_txt" value="${esc((c.qr_code||{}).texto_personalizado||"")}" placeholder="Deixe vazio para usar o texto nativo do idioma"></div></div>
         <hr style="margin:16px 0;border-color:rgba(255,255,255,.15)">
         <div class="rt-linha"><div><label class="eyebrow">⚡ CTA AGRESSIVA (DISTRIBUIÇÃO AUTOMÁTICA)</label><input type="checkbox" id="rt_qr_cta_agg" ${(c.qr_code&&c.qr_code.cta_agressiva==="true")?"checked":""}><span style="margin-left:8px;color:var(--gold)">ATIVAR DISTRIBUIÇÃO AUTOMÁTICA DE CTAs</span></div></div>
-        <div id="rt_qr_agg_box" style="display:${(c.qr_code&&c.qr_code.cta_agressiva==="true")?"block":"none"};margin-top:12px;padding:16px;background:rgba(233,185,73,.1);border:1px solid var(--gold);border-radius:12px">
+        <div id="rt_qr_agg_box" style="display:${(c.qr_code&&c.qr_code.cta_agressiva==="true")?"block":"none"};margin-top:12px;padding:16px;background:rgba(var(--gold-rgb),.1);border:1px solid var(--gold);border-radius:12px">
           <p class="dica" style="margin:0 0 12px;color:var(--gold)"><b>⚡ MODO AUTOMÁTICO ATIVO:</b> O sistema insere CTAs nos 4 momentos ideais:<br>• Hook: sutil (planta curiosidade)<br>• Meio 1: direta ("inscreva-se agora")<br>• Meio 2: variada ("quer se inscrever?")<br>• Fecho: forte ("inscreva-se AGORA")</p>
           <div class="rt-linha"><div><label class="eyebrow">Destaque Visual EXTREMO</label><input type="checkbox" id="rt_qr_cta_destaque" ${(c.qr_code&&c.qr_code.cta_destaque==="true")?"checked":""}><span style="margin-left:8px">QR centralizado + fundo 80% preto + zoom + shake</span></div></div>
         </div>
@@ -351,7 +377,7 @@ function desenhaMot(){
    <div class="rt-job"><div class="t"><b>DeepSeek</b> <span class="rt-sub" id="rt-c-ds"></span><div class="rt-sub">Usa a chave de Configurações › Chaves (ótima para escala em paralelo).</div></div></div>
    <div class="rt-job"><div class="t"><b>ChatGPT (Codex)</b> <span class="rt-sub" id="rt-c-codex">verificando…</span><div class="rt-sub">Reserva automática pela sua conta ChatGPT (login do Codex).</div></div></div>
    <div class="rt-job"><div class="t"><b>Claude CLI</b> <span class="rt-sub" id="rt-c-claude">verificando…</span><div class="rt-sub">Poupado como reserva final de emergência (não gasta seus tokens no dia a dia).</div></div></div></div>
-   <div class="card"><div class="passo"><b>02</b><h2>Velocidade × qualidade × economia</h2></div><div id="rt-fora"></div><p class="dica" style="margin:0 0 6px">Se um modelo ficar sem limite no meio do trabalho, a mesma tarefa passa na hora para o próximo pool (AGY Sonnet → AGY Gemini 4 → DeepSeek → ChatGPT → Claude CLI por último), sem perder nada.</p><p class="dica" style="margin:0 0 6px">Define qual IA faz cada etapa do roteiro. Cada roteiro pronto mostra quanto cada IA gastou.</p><div id="rt-presets"></div></div>
+   <div class="card"><div class="passo"><b>02</b><h2>Velocidade × qualidade × economia</h2></div><div id="rt-fora"></div><p class="dica" style="margin:0 0 6px">Se um modelo ficar sem limite no meio do trabalho, a mesma tarefa passa na hora para o próximo pool (AGY → DeepSeek → ChatGPT). O Claude CLI só entra com a sua autorização: o roteiro pausa e pergunta se você quer tentar de novo ou continuar com o Claude, sem perder nada.</p><p class="dica" style="margin:0 0 6px">Define qual IA faz cada etapa do roteiro. Cada roteiro pronto mostra quanto cada IA gastou.</p><div id="rt-presets"></div></div>
    <div class="card"><div class="passo"><b>03</b><h2>Avançado</h2></div><details><summary>Escolher a IA de cada etapa</summary><p class="dica">Formato <code>programa:modelo</code>: <code>agy-cli:sonnet</code>, <code>agy-cli:carbon</code>, <code>agy-cli:flash</code>, <code>agy-cli:opus</code>, <code>deepseek:deepseek-chat</code>, <code>codex-cli:default</code>, <code>claude-cli:sonnet</code>.</p><div class="rt-linha" id="rt-roles"></div><div class="rt-ctrl"><button class="bt" data-rt="salvar-roles">Salvar etapas</button></div></details>
    <details><summary>Testar uma IA</summary><div class="linha"><input type="text" id="rt_tspec" value="agy-cli:sonnet"><button class="bt pq" data-rt="testar">Testar</button></div><div class="rt-sub" id="rt_tout" style="margin-top:8px"></div></details></div>`;
   dinamico();
@@ -556,6 +582,8 @@ document.addEventListener("click",async ev=>{
     return
   }
   if(a==="voz-canal"){return popVozCanal()}
+  if(a==="claude-resp"){const r=await API("/api/rot/claude",{id:d.j,escolha:d.e});if(r.erro)return toast(r.erro);
+    toast(d.e==="tentar"?"Tentando de novo com as outras IAs…":d.e==="claude"?"Seguindo com o Claude neste roteiro":"Roteiro cancelado");return poll()}
   if(a==="continuar-parado"){const jid=d.j,n=+(($("#rt_pn_"+jid)||{}).value||0);const r=await API("/api/rot/continuar-parado",{id:jid,n});if(r.erro)return toast(r.erro);toast("Continuando com: "+r.titulo);return poll()}
   if(a==="conferir"){const r=await API("/api/rot/conferir",{dir:d.dir});if(r.erro)return toast(r.erro);toast("Conferindo os dados desse roteiro…");return poll()}
   if(a==="tentar"){await API("/api/rot/tentar",{canal:R.cur});toast("Tentando de novo…");return poll()}
@@ -605,8 +633,10 @@ document.addEventListener("click",async ev=>{
   if(a==="salvar-titulo"){
     const novo=($("#rt_ed_tit")||{}).value||"";
     if(!novo.trim())return toast("Preencha o título.");
-    await API("/api/rot/editar-titulo",{dir:d.dir,titulo:novo.trim()});
-    fechaPopup();toast("Título salvo.");await poll();return desenha();
+    const aj=!!($("#rt_ed_ajusta")||{}).checked;
+    const r=await API(aj?"/api/rot/retitular":"/api/rot/editar-titulo",{dir:d.dir,titulo:novo.trim()});
+    if(r&&r.erro){toast(r.erro);return}
+    fechaPopup();toast(aj?"Ajustando o roteiro ao novo título… acompanhe em Trabalhos.":"Título salvo.");await poll();return desenha();
   }
   if(a==="apagar"){if(confirm("Apagar este roteiro?")){await API("/api/rot/roteiro/apagar",{dir:d.dir});poll()}return}
   if(a==="apagar-selecionados"){

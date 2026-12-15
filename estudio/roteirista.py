@@ -128,6 +128,20 @@ def _nome_arquivo(s):
     return re.sub(r'[\\/:*?"<>|\n\r]+', " ", s).strip()[:120] or "roteiro"
 
 
+def _cj(cfg, job):
+    """7/dez: o cfg de cada trabalho leva o proprio trabalho: o motor pausa nele e pergunta antes de usar o Claude de reserva."""
+    return dict(cfg, _job=job)
+
+
+def responde_claude(d):
+    j = JOBS.get((d or {}).get("id"))
+    if not j:
+        return {"erro": "esse trabalho não existe mais"}
+    if not M.responde_claude(j, (d or {}).get("escolha")):
+        return {"erro": "esse trabalho não está esperando resposta"}
+    return {"ok": True}
+
+
 # ── tarefas ──────────────────────────────────────────────────────────────────────────────────────────
 def _nova(tipo, titulo, fn, canal_id=None):
     jid = uuid.uuid4().hex[:8]
@@ -214,7 +228,7 @@ def _copia_txt(canal_id, titulo, pasta):
 def _resumo(j):
     pr = j.get("parado")
     return {k: j.get(k) for k in ("id", "tipo", "titulo", "canal", "status", "etapa", "etapas", "criado", "inicio", "fim", "erro", "resultado", "lote", "ordem", "lote_n")} | \
-           {"ultima": (j["log"][-1] if j["log"] else ""),
+           {"ultima": (j["log"][-1] if j["log"] else ""), "pede_claude": j.get("pede_claude"),
             "parado": ({k: pr.get(k) for k in ("tipo", "n_titulo", "achados", "item", "nomes", "fracos")} | {"pode": jid_pode(j)}) if pr else None}
 
 
@@ -255,7 +269,7 @@ def continua_parado(d):
     c = canal(rl["canal"]) or {}
 
     def fn(job, log, etapa, novo_t=novo_t, args=args):
-        return M.generate(dict(args, title=novo_t, log=log, stage=etapa), cfg)
+        return M.generate(dict(args, title=novo_t, log=log, stage=etapa), _cj(cfg, job))
     jn = _nova("roteiro", novo_t, fn, rl["canal"])
     jn["auto_enviar"] = rl.get("auto", False)
     jn["lote"], jn["ordem"], jn["lote_n"] = j.get("lote"), j.get("ordem"), j.get("lote_n")
@@ -268,7 +282,9 @@ def apaga_job(jid):
     """Remove um job da lista (útil para jobs travados/erro que o usuário quer limpar da tela)."""
     with _L:
         if jid in JOBS:
+            JOBS[jid]["_apagado"] = True             # 7/dez: se estava pausado esperando a escolha do Claude, a espera acaba
             del JOBS[jid]
+            M.acorda_perguntas()
             return {"ok": True}
         return {"erro": "job não encontrado"}
 
@@ -477,7 +493,7 @@ def _dispara(cid, cfg=None, titulo="Analisando as referências do canal"):
     cfg = cfg or M.load_config()
 
     def fn(job, log, etapa):
-        _processa(cid, cfg, log, etapa)
+        _processa(cid, _cj(cfg, job), log, etapa)
         return {"dir": "", "files": [], "words": 0, "seconds": int(time.time() - job["inicio"])}
     return _nova("canal", titulo, fn, cid)
 
@@ -527,7 +543,7 @@ def conferir_agora(dirn):
 
     def fn(job, log, etapa):
         etapa("conferência de dados")
-        r = M.ajusta_pronto(str(pasta), cfg, log)
+        r = M.ajusta_pronto(str(pasta), _cj(cfg, job), log)
         m = _le(str(pasta / "meta.json"), {})
         d = m.get("dados") or {}
         d.update({"fatos": r.get("fatos", d.get("fatos", 0)), "confirmados": r["confirmados"], "contraditos": r["contraditos"],
@@ -550,6 +566,34 @@ def conferir_agora(dirn):
             log("✓ conferido antes da produção: ao enviar, vai o texto corrigido.")
         return {"ok": True, "resumo": r}
     j = _nova("ajuste", "Conferir dados: " + (_le(str(pasta / "meta.json"), {}).get("title") or dirn), fn, None)
+    return {"ok": True, "id": j["id"]}
+
+
+def retitular(dirn, novo):
+    """Troca o titulo de um roteiro pronto e ADAPTA o texto a ele (uma chamada, correcoes pontuais), sem gerar de novo."""
+    p = _pasta(dirn)
+    if not p or not (p / "meta.json").exists() or not (p / "roteiro.txt").exists():
+        return {"erro": "roteiro não encontrado"}
+    novo = (novo or "").strip()
+    if not novo:
+        return {"erro": "título vazio"}
+    cfg = M.load_config()
+
+    def fn(job, log, etapa):
+        etapa("ajustando o roteiro ao novo título")
+        r = M.retitula(str(p), novo, _cj(cfg, job), log)
+        editar_titulo(dirn, novo)                                  # meta.json (+ nome do projeto, se ja foi para a producao)
+        m = _le(str(p / "meta.json"), {})
+        m["words"] = len((p / "roteiro.txt").read_text(encoding="utf-8").split())
+        _grava(str(p / "meta.json"), m)
+        if (m.get("producao") or {}).get("ok"):
+            n_fila = (_ENVIA.get("atualiza") or (lambda *a: 0))(dirn, (p / "roteiro.txt").read_text(encoding="utf-8"))
+            log("✓ o vídeo ainda estava na fila: o texto novo já foi para lá." if n_fila else
+                "⚠ este roteiro JÁ foi para a produção e o vídeo já começou: ele usa a versão ANTIGA. Para valer, pare esse vídeo e envie de novo (↻).")
+        else:
+            log("✓ título e roteiro ajustados: ao enviar, vai o texto novo.")
+        return {"ok": True, "resumo": r}
+    j = _nova("ajuste", "Novo título: " + novo, fn, None)
     return {"ok": True, "id": j["id"]}
 
 
@@ -732,7 +776,7 @@ def gerar(d):
                   "qa": d.get("qa", True), "research": d.get("pesquisa", True), "extra": d.get("extra", ""), "venda": venda, "cta_config": cta_config}
 
         def fn(job, log, etapa, titulo=titulo, args_g=args_g):
-            return M.generate(dict(args_g, title=titulo, log=log, stage=etapa), cfg)
+            return M.generate(dict(args_g, title=titulo, log=log, stage=etapa), _cj(cfg, job))
         j = _nova("roteiro", titulo, fn, c["id"])
         j["auto_enviar"] = auto
         j["lote"], j["ordem"], j["lote_n"] = lote, ordem, len(titulos)
@@ -780,7 +824,7 @@ def adaptar(d):
         }
         def fn(job, log, etapa, p=p, cta_config=cta_config):
             return M.adapta({"profile": p, "src_text": texto, "src_title": titulo0, "src_lang": origem_c.get("language", ""), "src_desc": desc,
-                             "log": log, "stage": etapa, "cta_config": cta_config}, cfg)
+                             "log": log, "stage": etapa, "cta_config": cta_config}, _cj(cfg, job))
         j = _nova("roteiro", f"→ {p.get('language', '')}: {titulo0}", fn, cid)
         j["adaptado_de"] = os.path.basename(str(d.get("dir")))
         j["auto_enviar"] = False
@@ -949,6 +993,8 @@ def handle(metodo, caminho, q, corpo):
         return adaptar(d)
     if a == "conferir":
         return conferir_agora(d.get("dir"))
+    if a == "claude":
+        return responde_claude(d)
     if a == "continuar-parado":
         return continua_parado(d)
     if a == "enviar":
@@ -971,6 +1017,8 @@ def handle(metodo, caminho, q, corpo):
         return testar(d.get("spec"))
     if a == "editar-titulo":
         return editar_titulo(d.get("dir"), d.get("titulo"))
+    if a == "retitular":
+        return retitular(d.get("dir"), d.get("titulo"))
     return {"erro": "não achei"}
 
 

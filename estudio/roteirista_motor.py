@@ -1,7 +1,7 @@
 """Motor de roteiros: provedores + pipeline paralelo.
 pesquisa (paralela) -> plano -> [capitulo -> revisao -> correcao] em paralelo -> montagem.
 Sem dependencias externas (so biblioteca padrao do Python)."""
-import json, math, os, re, shutil, subprocess, tempfile, threading, time, urllib.request
+import json, math, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -49,7 +49,7 @@ def load_config():
     except Exception:  # noqa: BLE001
         pass
     if not os.path.exists(CONFIG_PATH):
-        cfg["roles"] = dict(PRESETS["agy_ultra"]["roles"])         # AGY Google Ultra na frente; Claude CLI guardado de reserva
+        cfg["roles"] = {"plan": "codex-cli:default", "draft": "deepseek:deepseek-chat", "qa": "deepseek:deepseek-chat", "desc": "deepseek:deepseek-chat", "blueprint": "codex-cli:default", "research": "codex-cli:default"}         # AGY Google Ultra na frente; Claude CLI guardado de reserva
     return cfg
 
 
@@ -110,6 +110,32 @@ def _http_json(url, headers, body, timeout=600):
         return json.loads(r.read().decode())
 
 
+def _anota_claude(cfg, model, effort, chars, d):
+    """11/dez: consumo DETALHADO de cada chamada do Claude nos roteiros -> dados/roteirista/_claude_usage.csv (nunca o texto).
+    Separa tokens novos, cache gravado, cache lido, saida, raciocinio e idas ao modelo (iterations); etapa vem de cfg['_etapa_ia']."""
+    try:
+        import uuid
+        u = d.get("usage") or {}
+        its = u.get("iterations") or []
+        det = u.get("output_tokens_details") or {}
+        mu = d.get("modelUsage") or {}
+        arq = os.path.join(DADOS, "_claude_usage.csv")
+        novo = not os.path.exists(arq)
+        with open(arq, "a", encoding="utf-8") as f:
+            if novo:
+                f.write("id,hora,roteiro,etapa,modelo,esforco,chars_pedido,tokens_novos,cache_gravado,cache_lido,saida,raciocinio,idas,"
+                        "idas_cache_gravado,idas_cache_lido,modelos,custo_usd,segundos_api\n")
+            f.write(",".join(str(x).replace(",", " ") for x in (
+                uuid.uuid4().hex[:12], time.strftime("%Y-%m-%d %H:%M:%S"), cfg.get("_rot_tag", ""), cfg.get("_etapa_ia", ""), model, effort or "",
+                chars, u.get("input_tokens", 0), u.get("cache_creation_input_tokens", 0), u.get("cache_read_input_tokens", 0),
+                u.get("output_tokens", 0), det.get("thinking_tokens", ""), len(its) or "",
+                "+".join(str(i.get("cache_creation_input_tokens", 0)) for i in its), "+".join(str(i.get("cache_read_input_tokens", 0)) for i in its),
+                "|".join(f"{k}:{(v or {}).get('inputTokens', '')}/{(v or {}).get('outputTokens', '')}" for k, v in mu.items()),
+                d.get("total_cost_usd", ""), d.get("duration_api_ms", ""))) + "\n")
+    except Exception:                                  # noqa: BLE001 - anotar nunca derruba o roteiro
+        pass
+
+
 def _call_claude_cli(model, system, prompt, effort, cfg, timeout=900, web=False):
     cwd = tempfile.mkdtemp(prefix="rot_")
     try:
@@ -135,6 +161,7 @@ def _call_claude_cli(model, system, prompt, effort, cfg, timeout=900, web=False)
         if not isinstance(d, dict):
             return r.stdout.strip()
         u = d.get("usage") or {}
+        _anota_claude(cfg, model, effort, len(system or "") + len(prompt), d)
         _track(cfg, "claude-cli", (u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0),
                u.get("output_tokens") or 0, u.get("cache_read_input_tokens") or 0)
         return (d.get("result") or "").strip()
@@ -270,17 +297,54 @@ def _call_agy_cli(model, system, prompt, effort, cfg, timeout=900, web=False):
     raise RuntimeError("agy-cli sem limite: " + (ult_erro or "sem resposta"))
 
 
+def _codex_leve():
+    import importlib.util
+    m = sys.modules.get("codex_leve")
+    if m is None:
+        sp = importlib.util.spec_from_file_location("codex_leve", os.path.join(os.path.dirname(BASE), "motor", "codex_leve.py"))
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        sys.modules["codex_leve"] = m
+    return m
+
+
+def _anota_codex(cmd, stdout, web, chars, ok):
+    """10/dez: grava o consumo de CADA chamada do Codex dos roteiros em dados/roteirista/_codex_usage.csv (nunca o texto)."""
+    try:
+        u, buscas = {}, 0
+        for ln in str(stdout or "").splitlines():
+            if '"turn.completed"' in ln:
+                u = (json.loads(ln).get("usage") or {})
+            elif "web_search" in ln:
+                buscas += 1
+        modelo = cmd[cmd.index("-m") + 1] if "-m" in cmd else "padrao"
+        arq = os.path.join(DADOS, "_codex_usage.csv")
+        novo = not os.path.exists(arq)
+        with open(arq, "a", encoding="utf-8") as f:
+            if novo:
+                f.write("hora,modelo,busca,chars_pedido,lidos,cache,escritos,pensamento,buscas,ok\n")
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{modelo},{int(web)},{chars},{u.get('input_tokens', 0)},{u.get('cached_input_tokens', 0)},"
+                    f"{u.get('output_tokens', 0)},{u.get('reasoning_output_tokens', 0)},{buscas},{int(ok)}\n")
+    except Exception:                                  # noqa: BLE001 - anotar nunca derruba o roteiro
+        pass
+
+
 def _call_codex_cli(model, system, prompt, cfg, timeout=900, web=False):
     cwd = tempfile.mkdtemp(prefix="rot_")
     out = os.path.join(cwd, "out.txt")
     try:
         full = (system + "\n\n" if system else "") + prompt
-        cmd = ["codex"] + (["--search"] if web else []) + ["exec", "--skip-git-repo-check", "-s", "read-only", "--ephemeral", "-o", out]
+        cmd = ["codex"] + (["--search"] if web else []) + ["exec", "--skip-git-repo-check", "-s", "read-only", "--ephemeral", "--json", "-o", out]
+        cmd += ["-c", 'model_reasoning_effort="%s"' % os.environ.get("DG_CODEX_ESFORCO", "low")]   # 9/dez: pesquisa = buscar e anotar; raciocinio baixo gasta menos do limite do ChatGPT
+        cmd += _codex_leve().args()                        # 10/dez: Codex "sem maleta" (casa limpa: ~19 mil -> ~7,4 mil tokens por chamada)
+        if (not model or model == "default") and web:      # 10/dez: pesquisa no modelo leve (mesmas fontes no teste, gasta bem menos do limite)
+            model = os.environ.get("DG_CODEX_MODELO_PESQUISA", "gpt-6-luna")
         if model and model != "default":
             cmd += ["-m", model]
         cmd.append("-")
-        r = subprocess.run(cmd, input=full, capture_output=True, text=True, cwd=cwd, timeout=timeout)
+        r = subprocess.run(cmd, input=full, capture_output=True, text=True, cwd=cwd, timeout=timeout, env=_codex_leve().env())
         txt = open(out, encoding="utf-8").read().strip() if os.path.exists(out) else ""
+        _anota_codex(cmd, r.stdout, web, len(full), bool(txt))
         if txt:
             _track(cfg, "codex-cli")
             return txt
@@ -325,7 +389,8 @@ def _mock(kind, prompt):
 RANK = {"agy-cli": 3, "claude-cli": 3, "anthropic": 3, "codex-cli": 2, "openai": 2, "deepseek": 1, "mock": 3}
 NOME_IA = {"agy-cli": "AGY Ultra", "claude-cli": "Claude", "anthropic": "Claude (API)", "codex-cli": "ChatGPT", "openai": "OpenAI", "deepseek": "DeepSeek", "mock": "Teste"}
 ORDEM_RESERVA = ["claude-cli:sonnet", "codex-cli:default", "deepseek:deepseek-chat"]     # 18/nov: Claude Pro → Codex (GPT Go) → DeepSeek (AGY Ultra é o principal, não entra na reserva)
-LIMITE_RX = re.compile(r"(?<!time )limit|quota|resets?\b|usage limit|rate.?limit|429|credit|insufficient|overload|capacity|billing|exhaust|too many|high demand", re.I)
+LIMITE_RX = re.compile(r"(?<!time )limit|quota|resets?\b(?! by peer)|usage limit|rate.?limit|429|credit|insufficient|overload|capacity|billing|exhaust|too many|high demand|\b402\b|payment required", re.I)
+REDE_RX = re.compile(r"reset by peer|connection (reset|refused|aborted)|timed? ?out|remote end closed|temporarily unavailable|urlopen error|\b50[234]\b|bad gateway|ssl", re.I)
 LOGIN_RX = re.compile(r"failed to authenticate|auth(entication)? (failed|error)|auth login|not logged in|please (log|sign) ?in|login (expired|reached)|invalid (api key|token)|unauthorized|\b401\b", re.I)   # 30/nov
 _FORA, _FORA_L = {}, threading.Lock()                  # IA -> {"ate": hora em que volta, "motivo": ...}
 
@@ -355,15 +420,18 @@ def esta_fora(prov):
         if f and f["ate"] <= time.time():
             _FORA.pop(prov, None)
             f = None
-        # AGY: verifica se todos os modelos internos estão em pausa
-        if prov == "agy-cli" and (not f):
-            now = time.time()
-            modelos_ativos = [m for m, ate in _AGY_MODEL_FORA.items() if ate > now]
-            if not modelos_ativos:  # todos os modelos AGY estão em pausa
-                # cria uma entrada temporária no _FORA baseada no modelo que volta primeiro
-                primeira_volta = min([ate for ate in _AGY_MODEL_FORA.values() if ate > now] or [now + 3600])
-                f = {"ate": primeira_volta, "motivo": "todos os modelos AGY em pausa de limite"}
-        return f
+        now = time.time()
+        pausados = {m: ate for m, ate in _AGY_MODEL_FORA.items() if ate > now}
+    # AGY: so fica fora quando TODOS os modelos da cadeia dele estao em pausa. 7/dez: a conta estava invertida
+    # (nenhum modelo pausado = "todos em pausa") e o AGY nunca era usado: o plano e a pesquisa caiam no Claude.
+    if prov == "agy-cli" and not f and pausados:
+        try:
+            cadeia = set(_agy_cadeia("sonnet", "high")) | set(_agy_cadeia("flash", "high"))
+        except Exception:  # noqa: BLE001
+            cadeia = set()
+        if cadeia and cadeia <= set(pausados):
+            f = {"ate": min(pausados[m] for m in cadeia), "motivo": "todos os modelos AGY em pausa de limite"}
+    return f
 
 
 def fora_agora():
@@ -371,10 +439,82 @@ def fora_agora():
         return {k: dict(v) for k, v in _FORA.items() if v["ate"] > time.time()}
 
 
-def limpa_fora():
+def limpa_fora(exceto=()):
     with _FORA_L:
-        _FORA.clear()
+        for k in [k for k in _FORA if k not in exceto]:
+            _FORA.pop(k, None)
         _AGY_MODEL_FORA.clear()
+
+
+# 7/dez: o Claude CLI divide o limite de 5 h do Claude Pro do aluno. Um roteiro de lista com o ChatGPT e o AGY sem cota
+# mandou 12 pesquisas na web para o Claude (10,9 mi de tokens) e acabou com a janela. Agora o Claude SO entra como reserva
+# com o "sim" do aluno: o trabalho pausa e a tela pergunta "tentar de novo" (ele renovou o GPT) ou "continuar com o Claude".
+_PERG = threading.Condition()
+NOME_ETAPA = {"research": "pesquisa na web", "plan": "plano", "draft": "escrita", "qa": "revisão", "desc": "descrição", "blueprint": "análise de referência"}
+PERGUNTA_MAX_S = 12 * 3600
+
+
+def _avisa_mac(titulo, texto):
+    try:
+        t = str(texto).replace('"', "'").replace("\\", " ")[:200]
+        subprocess.run(["osascript", "-e", f'display notification "{t}" with title "{titulo}" sound name "Glass"'], timeout=10, capture_output=True)
+    except Exception:  # noqa: BLE001 - sem notificacao, a tela ainda mostra
+        pass
+
+
+def _pode_claude(cfg, role, falhas, log):
+    """'claude' = pode usar, 'tentar' = refaz a fila (o aluno renovou outra IA), 'cancelar', 'nao' = sem ninguem para perguntar.
+    Bloqueia ate o aluno escolher; varias chamadas do mesmo trabalho esperam a MESMA pergunta."""
+    job = cfg.get("_job")
+    if job is None:
+        if log:
+            log("⏸ as outras IAs não responderam e não há tela para perguntar: o Claude NÃO é usado como reserva aqui")
+        return "nao"
+    with _PERG:
+        if job.get("claude_ok"):
+            return "claude"
+        p = job.get("pede_claude")
+        if not p:
+            motivos = list(falhas[-4:]) or [f"{NOME_IA.get(k, k)} sem limite até {time.strftime('%H:%M', time.localtime(f['ate']))}"
+                                            for k, f in fora_agora().items() if k != "claude-cli"]
+            job["_rodada_claude"] = job.get("_rodada_claude", 0) + 1
+            p = job["pede_claude"] = {"rodada": job["_rodada_claude"], "etapa": NOME_ETAPA.get(role, role), "motivos": motivos[:4], "desde": time.time()}
+            if log:
+                log(f"⏸ PAUSADO na {p['etapa']}: as outras IAs não responderam. Escolha na tela: «Continuar com o GPT», «Tentar de novo» ou «Continuar com o Claude»")
+            threading.Thread(target=_avisa_mac, args=("Roteiro pausado", f"{job.get('titulo', '')[:60]}: sem ChatGPT/AGY. Tentar de novo ou usar o Claude?"), daemon=True).start()
+        rodada, fim = p["rodada"], time.time() + PERGUNTA_MAX_S
+        while True:
+            r = job.get("resposta_claude")
+            if r and r[0] == rodada:
+                return r[1]
+            if job.get("_apagado") or time.time() > fim:
+                return "cancelar"
+            _PERG.wait(5)
+
+
+def responde_claude(job, escolha):
+    """Resposta da tela: 'tentar' (limpa a marca de sem-cota das outras IAs e refaz), 'claude' (vale ate o fim deste trabalho) ou 'cancelar'."""
+    if escolha not in ("tentar", "claude", "gpt", "cancelar"):
+        return False
+    with _PERG:
+        p = job.get("pede_claude")
+        if not p:
+            return False
+        job["resposta_claude"] = (p["rodada"], escolha)
+        job["pede_claude"] = None
+        if escolha == "claude":
+            job["claude_ok"] = True
+        if escolha == "gpt":
+            job["usa_gpt"] = True
+        if escolha in ("tentar", "gpt"):
+            limpa_fora(exceto=("claude-cli",))
+        _PERG.notify_all()
+    return True
+
+
+def acorda_perguntas():
+    with _PERG:
+        _PERG.notify_all()
 
 
 def _chama(prov, model, role, system, prompt, cfg, kind):
@@ -411,48 +551,93 @@ def call(role, system, prompt, cfg, kind=None, log=None, used=None, only=None):
         if not only and not any(prov_de(s) == "agy-cli" for s in cand):       # 28/nov: o AGY (com busca) e a 1a reserva da pesquisa
             cand.insert(1, "agy-cli:flash")
     cand = [s for s in cand if not (prov_de(s) in ("anthropic", "deepseek", "openai") and not cfg["keys"].get(prov_de(s)))]
-    livres = [s for s in cand if not esta_fora(prov_de(s))]
-    if not livres:
-        quando = min([f["ate"] for p, f in fora_agora().items() if p in [prov_de(s) for s in cand]] or [time.time() + 3600])
-        raise RuntimeError("as IAs desta etapa estão sem limite agora (a primeira volta às %s)" % time.strftime("%H:%M", time.localtime(quando)))
-    last = None
-    for s in livres:
-        prov, _, model = s.partition(":")
-        for tent in range(2):
-            try:
-                with _sem(prov, cfg):
-                    out = _chama(prov, model, role, system, prompt, cfg, kind)
-                if not str(out or "").strip():          # resposta vazia nunca vale: tenta a proxima IA
-                    raise RuntimeError(f"{prov}: resposta vazia")
-                if used is not None:
-                    used.append(prov)
-                if log and prov != prov_de(spec) and not only:
-                    log(f"{NOME_IA.get(prov_de(spec), prov_de(spec))} indisponível: '{role}' feito pelo {NOME_IA.get(prov, prov)}")
-                return out
-            except Exception as ex:  # noqa: BLE001
-                last = ex
-                txt = str(ex)
-                if LOGIN_RX.search(txt):              # 30/nov: login expirado NAO e cota; fica fora 30 min e o aviso diz o que fazer
-                    marca_fora(prov, f"LOGIN EXPIRADO — abra o Terminal e rode: {prov.replace('-cli', '')} auth login", 30)
+    if prov_de(spec) != "claude-cli":                    # 7/dez: Claude sempre por ultimo (e so com o "sim" do aluno)
+        cand = [s for s in cand if prov_de(s) != "claude-cli"] + [s for s in cand if prov_de(s) == "claude-cli"]
+    if role != "research" and prov_de(spec) not in ("codex-cli", "mock") and not only:
+        # 9/dez: o Codex (ChatGPT Go, limite mensal pequeno) fica SO para a pesquisa; texto que falhar vai para as outras IAs
+        cand = [s for s in cand if prov_de(s) != "codex-cli"] or cand
+        if not any(prov_de(s) == "agy-cli" for s in cand):
+            cand.insert(1, "agy-cli:flash")
+    if os.environ.get("DG_ROT_AGY") != "1":              # 10/dez: o aluno nao usa mais o AGY; ele so atrasava a fila
+        cand = [s for s in cand if prov_de(s) != "agy-cli"] or ["codex-cli:default"]
+    falhas = []
+    job = cfg.get("_job") or {}
+    while True:
+        if job.get("usa_gpt") and not only and prov_de(spec) != "mock":   # o aluno escolheu o GPT para este roteiro
+            gpt = next((s for s in cand if prov_de(s) == "codex-cli"), "codex-cli:default")
+            resto = [s for s in cand if prov_de(s) != "codex-cli"]
+            cand = resto[:1] + [gpt] + resto[1:] if resto and prov_de(resto[0]) != "claude-cli" else [gpt] + resto
+        livres = [s for s in cand if not esta_fora(prov_de(s))]
+        if not livres:
+            quando = min([f["ate"] for p, f in fora_agora().items() if p in [prov_de(s) for s in cand]] or [time.time() + 3600])
+            raise RuntimeError("as IAs desta etapa estão sem limite agora (a primeira volta às %s)" % time.strftime("%H:%M", time.localtime(quando)))
+        last = None
+        refaz = False
+        for s in livres:
+            prov, _, model = s.partition(":")
+            if prov == "claude-cli" and prov_de(spec) not in ("claude-cli", "mock"):     # 7/dez: Claude de reserva so com o "sim" do aluno
+                esc = _pode_claude(cfg, role, falhas, log)
+                if esc == "gpt":
                     if log:
-                        log(f"⚠ {NOME_IA.get(prov, prov)}: o login expirou (não é cota). Rode no Terminal: {prov.replace('-cli', '')} auth login — trocando de IA agora")
+                        log("↻ continuando com o ChatGPT até o fim deste roteiro")
+                    refaz = True
                     break
-                if LIMITE_RX.search(txt):
-                    # quota/sessão esgotada: marca fora e troca IMEDIATAMENTE sem esperar
-                    # AGY tem controle próprio por modelo (_AGY_MODEL_FORA), não marca o provider inteiro
-                    if prov != "agy-cli":
-                        marca_fora(prov, txt)
+                if esc == "tentar":
                     if log:
-                        log(f"⚡ {NOME_IA.get(prov, prov)} sem cota — trocando de IA agora ({txt[:90]})")
-                    break  # passa para o próximo da fila sem sleep
-                if log:
-                    log(f"falha ({role}, {prov}, tentativa {tent+1}): {txt[:140]}")
-                if tent == 1 and only:
-                    marca_fora(prov, txt, 15)
-                if tent == 0:
-                    time.sleep(2)  # 1ª tentativa: aguarda 2s antes de retry (era 3s)
-                # 2ª tentativa falhou: passa para próxima IA sem sleep adicional
-    raise RuntimeError(f"{role} falhou: {last}")
+                        log("↻ tentando de novo com as outras IAs (o Claude continua fora)")
+                    refaz = True
+                    break
+                if esc == "cancelar":
+                    raise RuntimeError("roteiro cancelado: as outras IAs estavam sem cota e o Claude não foi liberado")
+                if esc == "nao":
+                    last = last or RuntimeError("as outras IAs não responderam e o Claude não foi liberado")
+                    continue
+            for tent in range(4):
+                try:
+                    t_ia = time.time()
+                    try:
+                        with _sem(prov, cfg):
+                            out = _chama(prov, model, role, system, prompt, dict(cfg, _etapa_ia=f"{role}/{kind or ''}"), kind)
+                    except Exception:
+                        _uso_etapa(cfg, role, kind, prov, model, t_ia, len(system or "") + len(prompt), 0, False)
+                        raise
+                    _uso_etapa(cfg, role, kind, prov, model, t_ia, len(system or "") + len(prompt), len(str(out or "")))
+                    if not str(out or "").strip():          # resposta vazia nunca vale: tenta a proxima IA
+                        raise RuntimeError(f"{prov}: resposta vazia")
+                    if used is not None:
+                        used.append(prov)
+                    if log and prov != prov_de(spec) and not only:
+                        log(f"{NOME_IA.get(prov_de(spec), prov_de(spec))} indisponível: '{role}' feito pelo {NOME_IA.get(prov, prov)}")
+                    return out
+                except Exception as ex:  # noqa: BLE001
+                    last = ex
+                    txt = str(ex)
+                    falhas.append(f"{NOME_IA.get(prov, prov)}: {txt[:100]}")
+                    if LOGIN_RX.search(txt):              # 30/nov: login expirado NAO e cota; fica fora 30 min e o aviso diz o que fazer
+                        marca_fora(prov, f"LOGIN EXPIRADO — abra o Terminal e rode: {prov.replace('-cli', '')} auth login", 30)
+                        if log:
+                            log(f"⚠ {NOME_IA.get(prov, prov)}: o login expirou (não é cota). Rode no Terminal: {prov.replace('-cli', '')} auth login — trocando de IA agora")
+                        break
+                    if LIMITE_RX.search(txt):
+                        # quota/sessão esgotada: marca fora e troca IMEDIATAMENTE sem esperar
+                        # AGY tem controle próprio por modelo (_AGY_MODEL_FORA), não marca o provider inteiro
+                        if prov != "agy-cli":
+                            marca_fora(prov, txt)
+                        if log:
+                            log(f"⚡ {NOME_IA.get(prov, prov)} sem cota — trocando de IA agora ({txt[:90]})")
+                        break  # passa para o próximo da fila sem sleep
+                    if log:
+                        log(f"falha ({role}, {prov}, tentativa {tent+1}): {txt[:140]}")
+                    rede = bool(REDE_RX.search(txt))      # 9/dez: queda de conexao nao e cota: tenta a MESMA IA de novo (ate 4x, espera crescente)
+                    if tent >= (3 if rede else 1):
+                        if only:
+                            marca_fora(prov, txt, 15)
+                        break
+                    time.sleep(5 * (tent + 1) if rede else 2)
+                    # 2ª tentativa falhou: passa para próxima IA sem sleep adicional
+        if refaz:
+            continue
+        raise RuntimeError(f"{role} falhou: {last}")
 
 
 def parse_json(text):
@@ -2684,7 +2869,7 @@ def _norm_nome(t):
 
 
 def _tem_numero_de_lista(title):
-    for m in re.finditer(r"(?<![\w.,/-])(\d{1,2})(?![\w.,/-]?\d)(?![kKmM]\b)(?!\s*(?:%|mil\b|thousand|million|mi\b))", title or ""):   # 30/nov: "12k" nao e lista
+    for m in re.finditer(r"(?<![\w.,/$€£¥-])(?<!\w\s\$)(\d{1,2})(?![\w.,/-]?\d)(?![kKmMbB]\b)(?!\s*(?:%|mil\b|thousand|million|billion|mi\b|bi\b|bn\b|bilh))", title or ""):   # 30/nov: "12k" nao e lista
         if 3 <= int(m.group(1)) <= 40:
             return True
     return False
@@ -2853,8 +3038,11 @@ REGRAS: so itens REAIS e DISTINTOS (nunca dois itens num so); NUNCA um item que 
     respostas, ultimo_erro = 0, ""
     for rodada in range(2):
         ja = [d["nome"] for d in cands]
-        with ThreadPoolExecutor(max_workers=len(ANGULOS)) as ex:
-            futs = [ex.submit(uma, ang, ja) for ang in ANGULOS]
+        # 10/dez: os 3 angulos numa chamada so (antes 3 chamadas = 3 "bagagens" do Codex); DG_ROT_ANGULOS_JUNTOS=0 volta
+        angs = ([" ".join(f"({i + 1}) {a_}" for i, a_ in enumerate(ANGULOS)) + " Cubra os 3 angulos nesta mesma pesquisa."]
+                if os.environ.get("DG_ROT_ANGULOS_JUNTOS", "1") != "0" else ANGULOS)
+        with ThreadPoolExecutor(max_workers=len(angs)) as ex:
+            futs = [ex.submit(uma, ang, ja) for ang in angs]
             textos = []
             for f in futs:
                 try:
@@ -2884,7 +3072,7 @@ REGRAS: so itens REAIS e DISTINTOS (nunca dois itens num so); NUNCA um item que 
         if cab_ok is False and not cands:
             log("o numero do titulo nao e uma lista: pesquisa normal")
             return [], {}
-        if N and len(cands) >= N + 3:
+        if N and len(cands) >= N + 1:      # 9/dez: ja tem os N + 1 de folga: nao gasta a 2a rodada de buscas
             break
     if not N:
         mnum = re.search(r"(?<![\w.,/-])(\d{1,2})(?![\w.,/-]?\d)", title)
@@ -2908,7 +3096,7 @@ REGRAS: so itens REAIS e DISTINTOS (nunca dois itens num so); NUNCA um item que 
     return cands, {"n": N, "tipo": tipo, "criterio": crit}
 
 
-def pesquisa_por_item(itens, info, title, p, cfg, log, prontos=None):
+def pesquisa_por_item(itens, info, title, p, cfg, log, prontos=None, com_contexto=True):
     """Uma pesquisa por item (em paralelo) + 1 de contexto. -> lista de fatos. Levanta RoteiroParado se um item nao tem base."""
     pub = f"{p.get('language', '')} / {p.get('audience', '')}"
 
@@ -2935,9 +3123,61 @@ ANGULO: CONTEXTO GERAL (a regiao/tema como um todo: geografia, historia, numeros
 {{"claim": "...", "url": "http...", "publication": "...", "excerpt": "50-200 chars", "source_type": "...", "date": "YYYY-MM-DD", "confidence": "alta|media|baixa"}}
 NAO invente.""", cfg, "research", log)
     facts = []
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    por_chamada = int(os.environ.get("DG_ROT_ITENS_POR_CHAMADA", "3") or 1)
+    pend = [(k, it) for k, it in enumerate(itens) if not (prontos or {}).get(it["nome"])]
+
+    def lote(grupo, com_ctx):
+        # 10/dez: VARIOS itens numa chamada so. Cada chamada do Codex carrega ~20-30 mil tokens de "bagagem" (instrucoes + ferramentas):
+        # 9 itens + contexto = 10 bagagens; em lotes de 3 = 3 bagagens. As buscas e os fatos por item continuam os mesmos.
+        linhas = []
+        for k, it in grupo:
+            ja = "; ".join(f"{f.get('publication', '')} {f.get('url', '')}" for f in it.get("fontes") or [])
+            linhas.append(f"ITEM {k}: {it['nome']} {('(' + ', '.join(it.get('aliases') or []) + ')') if it.get('aliases') else ''}"
+                          f"{(' | NOTA DO DONO: ' + it['cumpre_criterio']) if it.get('cumpre_criterio') else ''}{(' | FONTES JA ACHADAS: ' + ja) if ja else ''}")
+        if com_ctx:
+            linhas.append('ITEM "contexto": CONTEXTO GERAL (a regiao/tema como um todo: geografia, historia, numeros gerais, por que esses itens existem)')
+        assunto = ('como e, materiais, como usar e combinar, o que quem entende recomenda, erros comuns, origem, detalhes sensoriais' if info.get('perspectiva')
+                   else 'localizacao e distancias, populacao/numeros, historia, o que acontece hoje, pessoas citadas, detalhes sensoriais')
+        return call("research", "Pesquisador rigoroso. Use busca na web. Nunca invente: se nao achar, nao liste.",
+                    f"""TEMA DO VIDEO: {title}
+CRITERIO DO TITULO que cada item cumpre: {info.get('criterio', '')}
+Publico: {pub}
+PESQUISE CADA UM DESTES ITENS, um de cada vez:
+""" + "\n".join(linhas) + f"""
+
+Regra: ate 3 buscas POR ITEM, as melhores paginas (no idioma local tambem). 6 a 8 fatos POR ITEM ({assunto}), UM JSON POR LINHA, sempre com o campo "item" (o numero do ITEM acima, ou "contexto"):
+{{"item": 0, "claim": "fato com numeros/datas", "url": "http...", "publication": "...", "excerpt": "trecho da fonte (50-200 chars)", "source_type": "primaria|institucional|academica|jornalismo|testemunhal|secundaria", "date": "YYYY-MM-DD", "confidence": "alta|media|baixa"}}
+NUNCA misture itens: cada fato e SOBRE o item do seu numero. NAO invente. Confianca 'alta' SO com URL+excerpt+fonte primaria/institucional/testemunhal. Divergencia entre fontes = 2 linhas. Sem intro/conclusao.""", cfg, "research", log)
+    if por_chamada > 1 and pend:
+        grupos = [pend[i:i + por_chamada] for i in range(0, len(pend), por_chamada)]
+        resultados, ctx_partes = {}, []
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            futs = [ex.submit(lote, g, com_contexto and i == len(grupos) - 1) for i, g in enumerate(grupos)]
+            for g, f in zip(grupos, futs):
+                try:
+                    txt = f.result()
+                except Exception as e:             # noqa: BLE001
+                    log(f"pesquisa de um lote de itens falhou: {str(e)[:100]}")
+                    continue
+                for ln in str(txt or "").splitlines():
+                    d = _linhas_json(ln)
+                    if not d:
+                        continue
+                    alvo = d[0].get("item")
+                    if str(alvo).strip().lower() == "contexto":
+                        ctx_partes.append(ln)
+                    else:
+                        try:
+                            resultados.setdefault(int(alvo), []).append(ln)
+                        except (TypeError, ValueError):
+                            pass
+        resultados = {k: "\n".join(v) for k, v in resultados.items()}
+        ctx_txt = "\n".join(ctx_partes)
+        log(f"pesquisa por item: {len(pend)} itens em {len(grupos)} chamadas (lotes de {por_chamada})")
+    else:
+      with ThreadPoolExecutor(max_workers=4) as ex:
         futs = [ex.submit(um, (k, it)) for k, it in enumerate(itens) if not (prontos or {}).get(it["nome"])]
-        fctx = ex.submit(contexto)
+        fctx = ex.submit(contexto) if com_contexto else None
         resultados = {}
         for f in futs:
             try:
@@ -2946,7 +3186,7 @@ NAO invente.""", cfg, "research", log)
             except Exception as e:             # noqa: BLE001
                 log(f"pesquisa de um item falhou: {str(e)[:100]}")
         try:
-            ctx_txt = fctx.result()
+            ctx_txt = fctx.result() if fctx else ""
         except Exception as e:                 # noqa: BLE001
             ctx_txt = ""
             log(f"pesquisa de contexto falhou: {str(e)[:100]}")
@@ -3219,10 +3459,92 @@ def ajusta_pronto(pasta, cfg, log=print):
     with open(os.path.join(pasta, "capitulos.md"), "w", encoding="utf-8") as f:
         for i, h in enumerate(cabs):
             f.write(f"{h}\n\n{results[i].strip()}\n\n")
+    _grava_sanitizacao(pasta, novo, log)
     json.dump([{k: v for k, v in f.items()} for f in facts], open(os.path.join(pasta, "fatos_verificados.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return {"confirmados": c_, "contraditos": x_, "sem_verificar": n_, "suspeitas": n_susp, "corrigidas": n_fix,
             "verificado": bool(c_ + x_ > 0 or n_ == 0), "fatos": len(facts), "itens": nitens,
             "contraditos_lista": [f"{f['id']}: {f['claim'][-200:]}" for f in facts if f.get("status") == "CONTRADITO"]}
+
+
+def retitula(pasta, novo_titulo, cfg, log=print):
+    """Troca o TITULO de um roteiro JA PRONTO e ajusta o texto a ele SEM escrever de novo (9/dez): UMA chamada esperta le o roteiro e
+    devolve CORRECOES PONTUAIS (achar/trocar) so onde o texto carrega a promessa antiga (hook, tom, genero/publico, fecho); o resto fica igual.
+    Guarda roteiro_antes_titulo.txt. -> dict com o resumo."""
+    pasta = str(pasta)
+    cfg = dict(cfg)
+    cfg.setdefault("_usage", {})
+    novo_titulo = (novo_titulo or "").strip()
+    if not novo_titulo:
+        raise RoteiroParado("Título novo vazio.")
+    cap_p = os.path.join(pasta, "capitulos.md")
+    cabs, results = [], {}
+    if os.path.exists(cap_p):
+        cap = open(cap_p, encoding="utf-8").read()
+        partes = re.split(r"^## \d+\..*$", cap, flags=re.M)
+        cabs = re.findall(r"^## \d+\..*$", cap, flags=re.M)
+        results = {i: partes[i + 1].strip() for i in range(len(cabs))}
+    antigo = open(os.path.join(pasta, "roteiro.txt"), encoding="utf-8").read()
+    if not results or _sem_marca_cmp("\n\n".join(results[i] for i in sorted(results))) != _sem_marca_cmp(antigo):
+        cabs, results = [], {0: antigo.strip()}                        # sem capitulos confiaveis: corrige o texto inteiro
+    titulo_antigo = ""
+    try:
+        titulo_antigo = json.load(open(os.path.join(pasta, "meta.json"), encoding="utf-8")).get("title") or ""
+    except (OSError, ValueError):
+        pass
+    corpo = "\n\n".join(f"[CAP {i}]\n{results[i]}" for i in sorted(results))
+    q = call_json("plan", "Voce e um editor de roteiros de YouTube, rigoroso e economico.",
+                  f"""{CLICKBAIT}
+
+O roteiro abaixo JA ESTA PRONTO e o CONTEUDO continua o mesmo. So o TITULO mudou (a forma da promessa). Ajuste o roteiro ao NOVO titulo SEM reescrever:
+- TITULO ANTIGO: {titulo_antigo}
+- TITULO NOVO: {novo_titulo}
+Compare os dois: o que mudou na promessa (publico/quem fala, genero gramatical do publico, numero, o que se economiza/ganha, urgencia, gatilho, ordem do gancho)?
+Procure no texto SO o que fica ERRADO ou FRACO com o novo titulo: hook e abertura (devem prometer o titulo novo logo), tratamento/genero do publico (ex.: "voce, mulher" -> publico novo; concordancia de genero), a palavra-chave da promessa antiga, fecho/CTA que retoma o titulo, e frases que desmentem ou enfraquecem a nova promessa.
+NAO mude fatos, numeros reais, ordem dos itens nem a estrutura. Nao invente dado novo: se o titulo novo promete algo mais forte (ex.: "milhares" em vez de "dinheiro"), reforce o ESPIRITO com o que o texto ja tem, sem inventar numero. Mantenha o idioma do roteiro e o mesmo estilo de voz.
+Responda SOMENTE JSON:
+{{"mudancas": "1-2 frases: o que mudou na promessa", "correcoes": [{{"cap": 0, "achar": "trecho EXATO copiado do texto (3 a 120 palavras)", "trocar": "como fica", "porque": "curto"}}]}}
+No maximo 60 correcoes; cada "achar" aparece UMA vez no capitulo indicado; nenhuma se nao precisar.
+
+ROTEIRO:
+{corpo}""", cfg, "plan", log)
+    aplicadas, total = [], 0
+    for c_ in q.get("correcoes") or []:
+        total += 1
+        try:
+            i = int(c_.get("cap", 0))
+        except (TypeError, ValueError):
+            continue
+        t = results.get(i)
+        if isinstance(c_, dict) and t is not None and c_.get("achar") and c_.get("trocar") and t.count(c_["achar"]) == 1:
+            results[i] = t.replace(c_["achar"], c_["trocar"], 1)
+            aplicadas.append({k: c_.get(k) for k in ("cap", "achar", "trocar", "porque")})
+    log(f"título novo: {len(aplicadas)} correção(ões) aplicada(s) de {total} sugerida(s). {q.get('mudancas', '')}")
+    open(os.path.join(pasta, "roteiro_antes_titulo.txt"), "w", encoding="utf-8").write(antigo)
+    novo = "\n\n".join(results[i].strip() for i in sorted(results))
+    open(os.path.join(pasta, "roteiro.txt"), "w", encoding="utf-8").write(novo)
+    if cabs:
+        with open(cap_p, "w", encoding="utf-8") as f:
+            for i, h in enumerate(cabs):
+                f.write(f"{h}\n\n{results[i].strip()}\n\n")
+    _grava_sanitizacao(pasta, novo, log)
+    try:                                                              # plano e descricao seguem o titulo novo
+        pl_p = os.path.join(pasta, "plano.json")
+        pl = json.load(open(pl_p, encoding="utf-8"))
+        pl["title_promise"] = novo_titulo
+        json.dump(pl, open(pl_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    except (OSError, ValueError):
+        pass
+    d_p = os.path.join(pasta, "descricao.md")
+    if os.path.exists(d_p):
+        try:
+            d = call("draft", "Voce e especialista em descricoes de YouTube.",
+                     f"""Titulo ANTIGO: {titulo_antigo}\nTitulo NOVO: {novo_titulo}\nAjuste a descricao abaixo ao titulo novo (so a promessa/gancho; mantenha estrutura, capitulos com tempo, fontes e URLs). No mesmo idioma. Responda so com a descricao.\n\n{open(d_p, encoding='utf-8').read()}""", cfg, "draft", log)
+            if d and len(d) > 80:
+                open(os.path.join(pasta, "descricao_antes_titulo.md"), "w", encoding="utf-8").write(open(d_p, encoding="utf-8").read())
+                open(d_p, "w", encoding="utf-8").write(d.strip() + "\n")
+        except Exception as e:  # noqa: BLE001
+            log(f"descrição não ajustada: {str(e)[:100]}")
+    return {"correcoes": len(aplicadas), "sugeridas": total, "mudancas": q.get("mudancas", ""), "lista": aplicadas}
 
 
 _NOME_GENERICO = set("""familia family famille familie famiglia rodzina rodina rodyna семья родина сім'я brothers brother bros irmaos irmao hermanos
@@ -3265,7 +3587,16 @@ DESMENTE_RX = re.compile(
     r"o t[ií]tulo (diz|promete|fala)|a manchete (diz|promete)|n[aã]o [eé] o que parece|n[aã]o (consigo|conseguimos) (sustentar|confirmar|verificar)|"
     r"el t[ií]tulo (dice|promete)|el titular (dice|promete)|no es lo que parece|le titre (dit|promet)|ce n.est pas ce qu.on croit|"
     r"die (überschrift|schlagzeile) (sagt|verspricht)|der titel (sagt|verspricht)|il titolo (dice|promette)|non è quello che sembra|"
-    r"nadpis (říká|slibuje)|titulek (říká|slibuje))", re.I)
+    r"nadpis (říká|slibuje)|titulek (říká|slibuje)|isn.?t (quite|exactly) (the story|true|right)|not (quite|exactly) the (whole )?truth)", re.I)
+
+# 14/dez: a CTA que anuncia o PROXIMO video ("um contrato nada parecido com o que a manchete sugere") parava o roteiro (Ohtani)
+PROXIMO_RX = re.compile(r"\b(next (one|video|story|star|breakdown)|another|subscribe|pr[oó]ximo|inscrev)", re.I)
+
+
+def desmentidos(texto):
+    """Desmentidos explicitos do titulo DESTE video; frase sobre outro video/inscricao nao conta."""
+    return sorted({m.group(0) for f in re.split(r"(?<=[.!?…])\s+|\n+", texto or "") if not PROXIMO_RX.search(f)
+                   for m in DESMENTE_RX.finditer(f)})
 
 # 1/dez: "N% (de alguem) nao sabe/conhece/erra/ignora" em varios idiomas = gatilho de curiosidade do canal, nunca dado a conferir
 CURIOSIDADE_RX = re.compile(
@@ -3281,6 +3612,8 @@ de ~2.800; "casas de R300k" = moradia na faixa de R300-400 mil. O roteiro entreg
 enfraquece o gancho nao e destacada nem usada para "equilibrar". Sem views nao ha canal: nunca esfrie o gancho. (Fatos continuam reais: nada de inventar.)"""
 
 CONTRATO_BASE = CLICKBAIT + """
+NUNCA cite a promessa entre aspas para relativiza-la (ex.: "so 'he never spends big' isn't quite the story"). Um fato que parece contrariar o titulo
+(comprou uma casa num video sobre nao gastar) entra como PROVA a favor, com a conta que sustenta a promessa (a casa custa mais que o salario de um ano).
 
 CONTRATO DO TITULO (prioridade MAXIMA, acima de qualquer outra regra de estilo):
 O TITULO e a promessa feita ao espectador e o video CUMPRE cada promessa com dados reais. Entregue as promessas cedo (hook e primeiro terco) e volte a elas.
@@ -3458,7 +3791,7 @@ def confere_promessa(contrato, results, title, cfg, log):
     """-> {indice_do_capitulo: "o que corrigir"}. Regex local (sempre) + 1 chamada barata no roteiro inteiro (se responder)."""
     ruins = {}
     for i, t in results.items():
-        achados = sorted({m.group(0) for m in DESMENTE_RX.finditer(t or "")})
+        achados = desmentidos(t)
         if achados:
             ruins[i] = "frases que auditam/desmentem o titulo: " + ", ".join(f"«{a}»" for a in achados[:5])
     proms = [c for c in contrato or [] if c.get("veredito") in ("ENTREGA", "ANCORA", "GANCHO")]
@@ -3512,11 +3845,204 @@ def confere_itens(itens, chs, results):
     return faltam
 
 
+
+# ============ 11/dez: EVOLUCAO NARRATIVA (plano V2 pelo Claude, capitulos enxutos, auditoria global) ============
+# Interruptores: DG_ROT_PLANO_V2=0 (prompt/plano antigos), DG_ROT_CTX_ENXUTO=0 (capitulo volta a receber a estrutura mestre crua),
+# DG_ROT_AUDITORIA=1 (liga a auditoria global do Claude), DG_ROT_PLANO_IA (padrao claude-cli:sonnet).
+def _v2():
+    return os.environ.get("DG_ROT_PLANO_V2", "1") != "0"
+
+
+CRAFT_V2 = """Voce e um roteirista de elite de YouTube. O roteiro sera NARRADO (voice-over): escreva para o OUVIDO, com naturalidade de quem conta uma historia boa.
+
+O QUE PRENDE O ESPECTADOR (principios, nao formulas):
+- VALOR CEDO E SEMPRE: confirme logo a promessa do titulo e entregue a primeira descoberta relevante cedo. Cada trecho entrega algo concreto (um fato, uma cena, uma explicacao, uma virada); a curiosidade nasce do que foi entregue, nunca de suspense vazio.
+- PROGRESSAO: as revelacoes ficam mais significativas ao longo do video; o fecho pode ressignificar o que ja foi mostrado, em vez de revelar algo escondido o video inteiro.
+- CONTEXTO DENTRO DA CENA: explicacao entra quando o espectador precisa dela para entender o que esta acontecendo, nunca em bloco.
+- ESPECIFICIDADE: nomes, numeros, lugares, objetos, datas. Nada generico ("muitas pessoas", "algo incrivel").
+- NATURALIDADE: frases que alguem diria em voz alta no idioma do canal; ritmo variado conforme o momento; pergunta retorica so quando e genuina; sem "mas isso nao e tudo", sem teaser vazio, sem repetir o que ja foi dito, sem resumo no fim de cada capitulo, sem encher linguiça.
+- NUNCA invente fatos. Se nao tiver certeza de um dado, use formulacao cautelosa ou omita.
+- NUMEROS: escreva SEMPRE em ALGARISMOS (7, 1928, 2.750, "15 milhoes"). O estudio de video le os numeros do texto para montar os graficos.
+- Saida: texto corrido de narracao, paragrafos separados por linha em branco. SEM titulos, SEM markdown, SEM marcacoes de direcao, SEM comentarios sobre o que voce fez."""
+
+HIERARQUIA = """HIERARQUIA DAS INSTRUCOES (quando duas regras discordarem, vale a de cima):
+1. Precisao factual (so a ficha de pesquisa) e o CONTRATO DO TITULO.
+2. Exigencias e configuracoes do dono do canal (CTA, venda, lista, duracao, proibidos, observacoes; e, no modo FIDELIDADE, a estrutura da referencia).
+3. A DIRECAO CRIATIVA deste video (definida pelo diretor no plano).
+4. Guia cultural e naturalidade da lingua.
+5. Regras gerais de oficio."""
+
+PLANO_V2 = """
+COMO VOCE (DIRETOR CRIATIVO) DEVE USAR O MATERIAL DO CANAL:
+- A ESTRUTURA MESTRE / BLUEPRINT acima e uma BIBLIOTECA de mecanismos que funcionaram nas referencias deste canal, NAO um molde. Escolha os mecanismos que servem a ESTE titulo, a ESTA pesquisa, a este publico e a esta duracao. Percentuais e curvas sao referencia flexivel (exceto no modo FIDELIDADE, em que a estrutura da referencia manda). Nao crie vale de tensao, capitulo de contexto ou suspense prolongado so porque aparecem na referencia; separe o que e marca do canal (voz, humor, tipo de abertura, tipo de payoff) do que foi acidente de um video.
+- Preserve o que torna o canal diferente: voz, registro, humor, tipo de abertura, tipo de payoff, relacao com o espectador.
+- Valor progressivo: a promessa do titulo e confirmada cedo; a primeira descoberta relevante vem logo; cada capitulo entrega algo concreto; as revelacoes crescem; o climax pode ressignificar o que ja foi mostrado. Nunca guarde todo o valor para o fim.
+- Resolva AQUI os conflitos entre estrutura mestre, guia cultural, regras gerais e pedidos do dono (ex.: tom solene x conversacional: diga como equilibrar). O escritor NAO deve resolver conflito criativo sozinho.
+- Extensao: distribua as palavras pela DENSIDADE da ficha e pela importancia narrativa (capitulo com mais fatos e momento forte = mais palavras); a soma deve ficar perto da DURACAO ALVO. Se a pesquisa nao sustenta essa duracao com qualidade, diga em "aviso_extensao" (sem encher).
+
+ALEM do JSON pedido acima, inclua (o escritor de cada capitulo so vera o capitulo dele + estes campos, nunca a estrutura mestre crua):
+- "direcao": texto da DIRECAO CRIATIVA deste video para o escritor: voz e registro, ritmo, humor, como abrir e fechar, quanto e que tipo de curiosidade usar, como equilibrar os conflitos acima, e os mecanismos do canal escolhidos para este video (com o como). Compacte redundancias, nao conhecimento: o tamanho que for preciso, sem repetir o que ja esta nas regras.
+- "mapa_loops": [{"pergunta": "pergunta genuina que o video abre", "abre": 1, "fecha": 4}]  (toda pergunta aberta tem capitulo que a fecha)
+- "aviso_extensao": "" ou o motivo de a pesquisa nao sustentar a duracao.
+E, em CADA capitulo, alem dos campos ja pedidos:
+- "entrega": o valor concreto que o espectador recebe aqui;
+- "momento": o tipo de momento e a intensidade (ex.: "descoberta 6/10", "contexto dentro da cena 4/10", "climax que ressignifica 9/10");
+- "revela": o que este capitulo revela (fatos exclusivos dele);
+- "nao_repetir": o que ja foi contado antes e nao volta;
+- "reservado": o que fica para capitulos posteriores (nao antecipar);
+- "transicao": a funcao narrativa da passagem para o proximo (ex.: "a consequencia puxa a proxima pergunta");
+- "words": as palavras deste capitulo pela densidade e importancia (nao todas iguais)."""
+
+
+def mapa_compacto(plan, chs):
+    """Mapa curto de continuidade para cada escritor (o que vem antes/depois, loops), sem o plano inteiro."""
+    lin = []
+    for c in chs:
+        lin.append(f"{c['n']}. {c.get('title', '')} — entrega: {str(c.get('entrega') or c.get('payoff') or '')[:140]} | revela: {str(c.get('revela') or '')[:140]}")
+    loops = [f"«{str(l.get('pergunta'))[:120]}» abre no {l.get('abre')}, fecha no {l.get('fecha')}" for l in (plan.get("mapa_loops") or []) if isinstance(l, dict)]
+    return "MAPA DO VIDEO (o que cada capitulo entrega):\n" + "\n".join(lin) + (("\nPERGUNTAS ABERTAS E ONDE FECHAM:\n- " + "\n- ".join(loops)) if loops else "")
+
+
+def _uso_etapa(cfg, role, kind, prov, model, t0, ida, volta, ok=True):
+    """11/dez: registra qual IA fez cada etapa, tempo e tamanho (dados/roteirista/_uso_etapas.csv; nunca o texto)."""
+    try:
+        arq = os.path.join(DADOS, "_uso_etapas.csv")
+        novo = not os.path.exists(arq)
+        with open(arq, "a", encoding="utf-8") as f:
+            if novo:
+                f.write("hora,roteiro,etapa,tipo,ia,modelo,segundos,chars_ida,chars_volta,ok\n")
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{str(cfg.get('_rot_tag', '')).replace(',', ' ')},{role},{kind},{prov},{model},"
+                    f"{time.time() - t0:.0f},{ida},{volta},{int(ok)}\n")
+    except Exception:                                  # noqa: BLE001
+        pass
+
+
+def _sem_marca_cmp(t):
+    try:
+        import sanitiza as _S
+        return _S.sanitiza(t)[0].split()
+    except Exception:                                  # noqa: BLE001
+        return (t or "").split()
+
+
+def _grava_sanitizacao(pasta, bruto, log=print):
+    """12/dez: limpeza final deterministica (sem IA) da versao NARRAVEL. Guarda o bruto (rollback) e o registro.
+    capitulos.md/pesquisa.md/plano.json ficam com os marcadores (F26) para auditoria. DG_ROT_SANITIZA=0 desliga."""
+    if os.environ.get("DG_ROT_SANITIZA", "1") == "0":
+        return None
+    try:
+        import sanitiza as _S
+        limpo, reg = _S.sanitiza(bruto)
+    except Exception as e:                             # noqa: BLE001 - nunca derruba o roteiro
+        log(f"sanitização falhou ({type(e).__name__}: {str(e)[:80]}) — roteiro fica como estava")
+        return None
+    open(os.path.join(pasta, "roteiro_bruto.txt"), "w", encoding="utf-8").write(bruto)
+    open(os.path.join(pasta, "roteiro.txt"), "w", encoding="utf-8").write(limpo)
+    json.dump(reg, open(os.path.join(pasta, "sanitizacao.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    log(f"sanitização: {len(reg['removidos'])} repetição(ões) literal(is) removida(s), {reg['marcas']} marcador(es) de pesquisa tirados da narração, {len(reg['avisos'])} aviso(s) só registrados")
+    return reg
+
+
+def auditoria_global(title, plan, chs, results, facts_by_id, p, cfg, log):
+    """11/dez: o Claude le o roteiro INTEIRO como experiencia continua e devolve correcoes cirurgicas; o DeepSeek aplica so no trecho.
+    Sem Claude: pulada (registrada), nunca cai em outra IA."""
+    ia = os.environ.get("DG_ROT_AUDITORIA_IA", "claude-cli:sonnet")
+    texto = "\n\n".join(f"[[CAPITULO {i + 1}]]\n{results[i]}" for i in range(len(chs)))
+    pr = f"""TITULO: {title}
+IDIOMA: {p.get('language', '')} / PUBLICO: {p.get('audience', '')}
+DIRECAO CRIATIVA DO VIDEO: {str(plan.get('direcao') or '')[:3000]}
+{mapa_compacto(plan, chs)}
+
+Leia o roteiro abaixo como o ESPECTADOR vai ouvi-lo: uma experiencia continua, nao capitulos soltos.
+Procure SO problemas que fariam alguem perder o interesse ou desconfiar: repeticao de fato/argumento/cena entre capitulos; ponte forcada ou quebrada entre capitulos;
+revelacao importante guardada tarde demais; contexto em bloco que trava a historia; pergunta aberta que nunca e respondida; promessa do titulo pouco entregue;
+suspense artificial (teaser vazio, pergunta retorica sem entrega); ritmo arrastado ou enchimento; frase que soa traduzida/nao nativa.
+Ordene por IMPACTO narrativo. Nao invente correcao: se o roteiro esta bom, devolva lista vazia. Preserve o que funciona. NUNCA proponha fato ou numero novo.
+Cada correcao aponta um TRECHO COPIADO EXATAMENTE do roteiro (1 a 2 paragrafos; para uma transicao, o fim de um capitulo OU o comeco do outro), dentro de UM capitulo.
+Responda SOMENTE JSON: {{"correcoes": [{{"cap": 2, "trecho": "texto exato", "problema": "repeticao|ponte|revelacao_tardia|contexto_em_bloco|loop_sem_fecho|promessa|suspense_artificial|ritmo|naturalidade", "instrucao": "o que mudar, concreto"}}]}}
+
+ROTEIRO:
+{texto}"""
+    cfg_a = dict(cfg, roles={**cfg["roles"], "qa": ia})
+    try:
+        d = call_json("qa", "Voce e o editor-chefe de narrativa de um canal de YouTube. Audita a experiencia do espectador, com precisao cirurgica.", pr, cfg_a, "auditoria", log, only=ia)
+    except Exception as e:                             # noqa: BLE001
+        log(f"auditoria criativa PULADA: {NOME_IA.get(prov_de(ia), ia)} indisponível ({str(e)[:90]})")
+        return {"rodou": False, "motivo": str(e)[:200]}
+    cors = [c for c in (d.get("correcoes") or []) if isinstance(c, dict) and str(c.get("trecho") or "").strip()][:15]
+    log(f"auditoria criativa ({NOME_IA.get(prov_de(ia), ia)}): {len(cors)} correção(ões)")
+
+    def acha(txt, trecho):
+        if trecho in txt:
+            return trecho
+        m = re.search(r"\s+".join(re.escape(w) for w in trecho.split()), txt)
+        return m.group(0) if m else None
+
+    feitas = []
+
+    def aplica(c):
+        try:
+            i = int(c.get("cap")) - 1
+        except (TypeError, ValueError):
+            i = -1
+        alvo = [i] if 0 <= i < len(chs) else list(range(len(chs)))
+        for j in alvo:
+            orig = acha(results[j], str(c["trecho"]).strip())
+            if not orig:
+                continue
+            fatos = "\n".join(f"[{fid}] {facts_by_id[fid].get('claim', '')}" for fid in (chs[j].get("facts") or []) if fid in facts_by_id)[:4000]
+            novo = call("draft", CRAFT_V2, f"""Reescreva SO o trecho abaixo de um roteiro narrado ({p.get('language', '')}), corrigindo: {c.get('problema')} — {c.get('instrucao')}
+Mantenha o idioma, a voz, o que ja funcionava e todo numero/fato exatamente como na ficha; NAO acrescente fato novo. Tamanho parecido (pode encurtar).
+Devolva SO o trecho novo, sem comentario.
+FICHA DO CAPITULO:
+{fatos}
+CONTEXTO (antes): {results[j][:results[j].find(orig)][-600:]}
+TRECHO:
+{orig}
+CONTEXTO (depois): {results[j][results[j].find(orig) + len(orig):][:600]}""", cfg, "draft", log, only="deepseek:deepseek-chat")
+            novo = str(novo or "").strip()
+            try:                                       # 12/dez: o DeepSeek as vezes devolve junto o CONTEXTO vizinho -> tira o eco
+                import sanitiza as _S
+                pos = results[j].find(orig)
+                novo, ecos = _S.corta_eco(novo, results[j][:pos], results[j][pos + len(orig):])
+                if ecos:
+                    log(f"auditoria: cap {j + 1}: tirei {len(ecos)} trecho(s) de contexto copiados na reescrita")
+            except Exception:                          # noqa: BLE001
+                pass
+            if novo and 0.3 * len(orig) < len(novo) < 2.0 * len(orig):
+                return j, orig, novo
+            return None
+        return None
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        res = list(ex.map(lambda c: (c, aplica(c)), cors))
+    for c, r_ in res:
+        if r_ and r_[1] in results[r_[0]]:
+            results[r_[0]] = results[r_[0]].replace(r_[1], r_[2], 1)
+            feitas.append({**{k: c.get(k) for k in ("cap", "problema", "instrucao")}, "antes": r_[1], "depois": r_[2]})
+            try:
+                import sanitiza as _S
+                velhas = set(_S._n(x) for x in _S.frases(r_[1]))
+                eco = [f for f in _S.frases(r_[2]) if len(_S._n(f)) > 25 and _S._n(f) not in velhas and _S._n(results[r_[0]]).count(_S._n(f)) > 1]
+                if eco:
+                    feitas[-1]["eco"] = eco
+                    log(f"auditoria: cap {r_[0] + 1}: a reescrita repete {len(eco)} frase(s) que já existiam (a sanitização final confere)")
+            except Exception:                          # noqa: BLE001
+                pass
+    log(f"auditoria criativa: {len(feitas)} de {len(cors)} correções aplicadas (só nos trechos apontados)")
+    return {"rodou": True, "ia": ia, "propostas": len(cors), "aplicadas": feitas}
+
 def generate(job, cfg):
     cfg = dict(cfg)
     cfg["_usage"] = {}
     log, stage = job["log"], job["stage"]
     p, title = job["profile"], job["title"]
+    cfg["_rot_tag"] = slug(title)[:40]
+    v2 = _v2()
+    CRAFT = CRAFT_V2 if v2 else globals()["CRAFT"]          # 11/dez: sem metas mecanicas de microtensao/pergunta aberta
+    cong = job.get("congelado") or {}                       # 11/dez: pesquisa congelada (comparacao A/B sem gastar Codex)
+    if cong:
+        job = dict(job, research=False, contrato_pronto=cong.get("contrato") or [], itens_prontos=None)
     total = int(job.get("words") or p.get("target_words") or 6000)
     cw = int(p.get("chapter_words") or 1400)
     n = max(2, round(total / cw))
@@ -3567,9 +4093,24 @@ def generate(job, cfg):
     facts = []
     if itens:
         stage("pesquisa por item")
+        reserva = []
         if not job.get("itens_prontos"):
-            itens = itens[:int(info_lista.get("n") or len(itens)) + 4]       # os N + 4 de reserva (os fracos saem, os melhores N ficam)
+            # 9/dez (economia do Codex): pesquisa so os N; os de reserva so entram se algum item ficar fraco (antes: N + 4 sempre)
+            Nl = int(info_lista.get("n") or len(itens))
+            reserva, itens = itens[Nl:Nl + 4], itens[:Nl]
         facts, pf = pesquisa_por_item(itens, info_lista, title, p, cfg, log, job.get("fatos_prontos"))
+        while reserva:
+            Nl = int(info_lista.get("n") or len(itens))
+            ok = [it for it in itens if it["nome"] not in set(pf["fracos"])]
+            if len(ok) >= Nl:
+                break
+            extra, reserva = reserva[:Nl - len(ok) + 1], reserva[Nl - len(ok) + 1:]
+            log(f"{len(pf['fracos'])} item(ns) sem base: pesquisando {len(extra)} de reserva ({', '.join(it['nome'] for it in extra)})")
+            prontos = {k_: v for k_, v in pf["por_item"].items() if k_ not in set(pf["fracos"])}
+            itens = ok + extra
+            f2, pf2 = pesquisa_por_item(itens, info_lista, title, p, cfg, log, prontos, com_contexto=False)
+            facts = [f for f in facts if f.get("item") == -1] + f2
+            pf = {"por_item": {**pf["por_item"], **pf2["por_item"]}, "fracos": pf["fracos"] + pf2["fracos"]}
         Nn = int(info_lista.get("n") or len(itens))
         bons = [it for it in itens if it["nome"] not in set(pf["fracos"])]
         if len(bons) < Nn:                             # nem os candidatos de reserva tiveram base: para e oferece ajustar
@@ -3641,6 +4182,12 @@ Regras: NÃO invente. Confiança 'alta' SÓ com URL+excerpt>50+fonte primária/i
                             + " · ".join(f"«{c['trecho']}»: " + ("sem fonte que sustente" if c["veredito"] == "SEM_BASE" else f"o dado real é {c.get('dado_real') or '?'}")[:200]
                                          for c in ruins_t),
                             {"tipo": "promessa", "titulo_sugerido": sug, "contrato": contrato})
+    if cong:
+        facts = [dict(f) for f in cong.get("facts") or []]
+        itens, info_lista = cong.get("itens") or [], cong.get("info") or {}
+        if info_lista.get("perspectiva"):
+            ctx = ctx + "\n\n" + PERSPECTIVA
+        log(f"pesquisa congelada: {len(facts)} fatos, {len(itens)} itens (nenhuma IA de pesquisa chamada)")
     if job.get("research", True) and not job.get("itens_prontos"):     # 28/nov: NUNCA escrever documentario sem pesquisa
         n_fontes = sum(1 for f in facts if f.get("url"))
         if n_fontes < 6 and not info_lista.get("perspectiva"):
@@ -3648,7 +4195,21 @@ Regras: NÃO invente. Confiança 'alta' SÓ com URL+excerpt>50+fonte primária/i
                                 "(veja o log). Nada foi escrito, para não sair com dado inventado. Tente de novo mais tarde.")
         if n_fontes < 6:
             log(f"⚠ pesquisa fraca ({n_fontes} fatos com fonte): título de opinião, segue sem afirmar números")
-    if facts:
+    # 14/dez: REGUA DA REFERENCIA - pesquisa as cenas/quedas/falas que a referencia tem (so com Fidelidade narrativa)
+    regua_on = bool(fid and original and os.environ.get("DG_ROT_REGUA", "0") == "1")
+    moms = []
+    if regua_on and job.get("research", True) and not cong:
+        stage("momentos da referência")
+        try:
+            import regua as RG
+            moms = RG.momentos(sys.modules[__name__], title, original, cfg, log)
+            novos = parse_facts(RG.pesquisa(sys.modules[__name__], title, moms, cfg, log))
+            facts = dedup_and_number_facts(facts + novos)
+            ctx = ctx + "\n\n" + RG.bloco(moms)
+            log(f"régua da referência: {len(moms)} momentos, {len(novos)} fatos novos de cena/fala/queda")
+        except Exception as e:                         # noqa: BLE001
+            log(f"⚠ momentos da referência falhou ({type(e).__name__}: {str(e)[:100]}) — segue sem eles")
+    if facts and not cong:
         classifica_local(facts)
         stage("verificação independente")
         try:
@@ -3705,7 +4266,19 @@ Responda SOMENTE com JSON:
  {'"ctas": [{"chapter": 3, "tipo": "ponte|principal", "objetivo": "o que essa chamada faz"}],' if venda else ''}
  "chapters": [{{"n": 1, "items": [], "title": "nome interno", "job": "funcao narrativa", "beats": ["batidas em ordem"], "facts": ["F1"], "open_loop": "pergunta aberta no capitulo",
    "payoff": "o que e entregue", "rehook_end": "gancho final p/ o proximo", "opens_with": "como abre (ponte do anterior)", "words": {per}}}]}}"""
-    plan = call_json("plan", CRAFT, plan_prompt, cfg, "plan", log)
+    if v2:
+        plan_prompt = HIERARQUIA + "\n\n" + plan_prompt + "\n" + PLANO_V2
+        ia_plano = os.environ.get("DG_ROT_PLANO_IA", "claude-cli:sonnet")
+        cfg_pl = dict(cfg, roles={**cfg["roles"], "plan": ia_plano})
+        sys_pl = "Voce e o DIRETOR CRIATIVO de um canal de YouTube: interpreta o material do canal e decide a direcao de cada video.\n\n" + CRAFT
+        try:
+            plan = call_json("plan", sys_pl, plan_prompt, cfg_pl, "plan", log, only=ia_plano)
+            log(f"plano V2 (direção criativa) feito por {NOME_IA.get(prov_de(ia_plano), ia_plano)}")
+        except Exception as e:                         # noqa: BLE001 - nunca cai calado no Codex (cota da pesquisa)
+            log(f"⚠ {NOME_IA.get(prov_de(ia_plano), ia_plano)} indisponível para o plano ({str(e)[:90]}) — plano V2 feito pelo DeepSeek")
+            plan = call_json("plan", sys_pl, plan_prompt, cfg, "plan", log, only="deepseek:deepseek-chat")
+    else:
+        plan = call_json("plan", CRAFT, plan_prompt, cfg, "plan", log)
     chs = [c_ for c_ in (plan.get("chapters") or []) if isinstance(c_, dict)]
     if not chs:
         raise RuntimeError("o plano voltou sem capitulos; tente gerar de novo")
@@ -3721,6 +4294,14 @@ Responda SOMENTE com JSON:
         for k_ in ("beats", "facts"):
             if not isinstance(c_.get(k_), list):
                 c_[k_] = [c_[k_]] if c_.get(k_) else []
+    if v2 and chs:                                     # 11/dez: palavras pela densidade, soma perto da duracao pedida
+        soma = sum(int(c_["words"]) for c_ in chs) or 1
+        if abs(soma - total) > 0.1 * total:
+            for c_ in chs:
+                c_["words"] = max(int(0.4 * per), round(int(c_["words"]) * total / soma))
+        if str(plan.get("aviso_extensao") or "").strip():
+            log("⚠ extensão: " + str(plan["aviso_extensao"])[:220])
+        log("extensão por capítulo: " + ", ".join(str(c_["words"]) for c_ in chs))
     log(f"plano pronto: {len(chs)} capitulos ({int(time.time()-t0)}s)")
     if itens:                                          # cada item em exatamente 1 capitulo (reparo local, sem IA)
         dono = {}
@@ -3777,7 +4358,16 @@ Responda SOMENTE com JSON:
             cap = nn if nv == "final" else min(nn, max(2 if nn >= 3 else 1, math.ceil(nn * (k_ + 1) / m_)))   # o 1o capitulo e o hook
             sub_map.setdefault(cap, []).append(nv)
         log(f"CTA de inscrição: {m_} no roteiro, nos capítulos " + ", ".join(f"{k} ({'+'.join(v)})" for k, v in sorted(sub_map.items())))
-    plan_compact = json.dumps({k: plan[k] for k in plan if k not in ("chapters", "ctas")}, ensure_ascii=False)
+    plan_compact = json.dumps({k: plan[k] for k in plan if k not in ("chapters", "ctas", "direcao", "mapa_loops", "aviso_extensao")}, ensure_ascii=False)
+    # 11/dez: capitulo ENXUTO: em vez da estrutura mestre crua (10-25 mil caracteres), a direcao ja resolvida pelo diretor + o mapa
+    enxuto = v2 and str(plan.get("direcao") or "").strip() and os.environ.get("DG_ROT_CTX_ENXUTO", "1") != "0"
+    if enxuto:
+        ctx_cap = ((FIDELIDADE + "\n") if fid else "") + HIERARQUIA + "\n\n" + profile_block(p, bps, venda) + "\n\n" + cbloco + \
+            (("\n\n" + PERSPECTIVA) if info_lista.get("perspectiva") else "") + \
+            "\n\nDIRECAO CRIATIVA DESTE VIDEO (decidida pelo diretor; siga-a):\n" + str(plan["direcao"]).strip() + "\n\n" + mapa_compacto(plan, chs)
+        log(f"capítulos com direção consolidada ({len(ctx_cap)} caracteres de contexto, antes {len(ctx)})")
+    else:
+        ctx_cap = ctx
     outline = "\n".join(f"{c['n']}. {c.get('title','')} — {c.get('job','')} | gancho final: {c.get('rehook_end','')}" for c in chs)
 
     def chapter_facts(c):
@@ -3868,7 +4458,7 @@ COMO ESCREVER (no idioma e tom do canal, na VOZ do narrador, dentro da historia,
 3) Razao para agir AGORA: a pergunta aberta so se fecha no proximo video / so quem se inscreve e avisado / o canal e pequeno e cresce por quem decide agora. Verdadeiro, sem inventar numeros.
 4) Comando direto e simples, com a palavra "inscrever-se" (subscribe) no idioma do canal, uma vez, sem implorar e sem "curte e compartilha". {qr}
 5) Termine com uma frase curta que devolva o espectador para a historia (nao deixe a CTA fechar o capitulo morta).
-PROIBIDO: CTA generica ("se gostou, se inscreva"), pedir desculpa, repetir a mesma frase em duas CTAs, prometer o que o canal nao entrega, afirmar numero de inscritos."""
+PROIBIDO: falar em "titulo", "manchete" ou "headline" (nem do proximo video) ou dizer que algo "nao e o que parece"; CTA generica ("se gostou, se inscreva"), pedir desculpa, repetir a mesma frase em duas CTAs, prometer o que o canal nao entrega, afirmar numero de inscritos."""
 
     def itens_instr(c):
         its = [v for v in (c.get("items") or []) if isinstance(v, int) and 1 <= v <= len(itens)]
@@ -3905,7 +4495,19 @@ PROIBIDO: CTA generica ("se gostou, se inscreva"), pedir desculpa, repetir a mes
         prev_c = chs[idx - 1] if idx > 0 else None
         next_c = chs[idx + 1] if idx < len(chs) - 1 else None
         first, last = idx == 0, idx == len(chs) - 1
-        return f"""{ctx}
+        v2c = ""
+        if enxuto:
+            v2c = "\n".join(f"{lab}: {c.get(k)}" for k, lab in (("entrega", "Entrega (valor concreto deste capitulo)"), ("momento", "Momento"),
+                              ("revela", "Revela aqui (exclusivo deste capitulo)"), ("nao_repetir", "NAO repetir (ja contado antes)"),
+                              ("reservado", "Reservado para depois (nao antecipe)"), ("transicao", "Funcao da transicao para o proximo"))
+                             if str(c.get(k) or "").strip())
+            fecha = [str(l.get("pergunta")) for l in (plan.get("mapa_loops") or []) if isinstance(l, dict) and str(l.get("fecha")) == str(c["n"])]
+            abre = [str(l.get("pergunta")) for l in (plan.get("mapa_loops") or []) if isinstance(l, dict) and str(l.get("abre")) == str(c["n"])]
+            if abre:
+                v2c += "\nPergunta(s) que este capitulo ABRE: " + " | ".join(abre)
+            if fecha:
+                v2c += "\nPergunta(s) que este capitulo FECHA (responda de verdade): " + " | ".join(fecha)
+        return f"""{ctx_cap}
 {facts_block(c)}
 TITULO: {title}
 PLANO GERAL: {plan_compact}
@@ -3919,6 +4521,7 @@ Pergunta em aberto: {c.get('open_loop','')}
 Payoff: {c.get('payoff','')}
 Termina com gancho: {c.get('rehook_end','')}
 Abertura/ponte: {c.get('opens_with','')}
+{v2c}
 {orig_block(idx)}
 {('Capitulo anterior termina com: ' + prev_c.get('rehook_end','')) if prev_c else ''}
 {('Proximo capitulo abre com: ' + next_c.get('opens_with','')) if next_c else ''}
@@ -3946,8 +4549,9 @@ Cada frase deve avançar a narrativa ou trazer fato novo. Escreva apenas a narra
         issues = local_issues(t, p.get("banned"))
         tw = int(c.get("words", per))
         wc = len(t.split())
-        if wc < 0.75 * tw:
-            issues.append(f"curto demais: {wc} palavras, alvo {tw} (±15%); expanda com NOVOS fatos/cenas, não repetição")
+        if wc < (0.6 if v2 else 0.75) * tw:
+            issues.append(f"curto demais: {wc} palavras, alvo {tw}; expanda SO com fatos/cenas novos da ficha; se a ficha nao tem mais, deixe curto (nunca encha)" if v2
+                          else f"curto demais: {wc} palavras, alvo {tw} (±15%); expanda com NOVOS fatos/cenas, não repetição")
         elif wc > 1.2 * tw:
             issues.append(f"longo demais: {wc} palavras, alvo {tw} (±15%); corte redundâncias e foque na densidade informativa")
         # Verifica redundância simples (frases repetidas)
@@ -3990,6 +4594,8 @@ Para CADA afirmação factual no texto (números, datas, nomes, cifras, responsa
 - DENSIDADE > CONTAGEM: preferir 800 palavras densas a 1200 com repetição
 
 Capitulo {c['n']}/{len(chs)} — funcao: {c.get('job','')}; gancho final previsto: {c.get('rehook_end','')}
+{('GUIA CULTURAL (para julgar se soa nativo):' + chr(10) + str(p.get('culture_guide') or '')[:3000]) if (v2 and p.get('culture_guide')) else ''}
+{('DIRECAO CRIATIVA DO VIDEO (o capitulo deve segui-la): ' + str(plan.get('direcao') or '')[:2500]) if enxuto else ''}
 {('FIDELIDADE NARRATIVA: compare com o trecho de referencia abaixo. E problema "alta" se: (1) omitir, reordenar ou resumir uma batida/virada/numero da referencia; (2) acrescentar cena que muda a estrutura; (3) antecipar uma revelacao; (4) o texto soar como traducao/copia frase a frase em vez de narracao nativa adaptada ao publico; (5) NAO preservar a FUNCAO NARRATIVA do beat correspondente (ex.: se a referencia tem beat de "revelacao que quebra expectativa", o novo deve ter beat com mesma funcao dramatica usando fatos do novo assunto); (6) mudar o CONFLITO CENTRAL, a TESE/PERSPECTIVA, a NATUREZA DA ABORDAGEM (denuncia->inovacao, decadencia->superacao), a PROGRESSAO EMOCIONAL, a PROMESSA DO TITULO ou a LOGICA DO CLIMAX da referencia. ' + chr(10) + 'ORIGINAL:' + chr(10) + orig_chunks[i]) if orig_chunks else ''}
 {facts_block(c)}
 TEXTO:
@@ -4107,6 +4713,52 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                 except Exception as e:             # noqa: BLE001
                     log(f"capítulo {n_}: reescrita falhou ({str(e)[:80]})")
 
+    aud_glob = {"rodou": False, "motivo": "desligada (DG_ROT_AUDITORIA)"}
+    if os.environ.get("DG_ROT_AUDITORIA", "1") == "1" and chs:
+        stage("auditoria criativa")
+        aud_glob = auditoria_global(title, plan, chs, results, facts_by_id, p, cfg, log)
+    plan["auditoria"] = aud_glob
+
+    # 14/dez: REGUA - o roteiro nao sai abaixo da referencia; reescreve os capitulos fracos (ate 2 voltas)
+    regua_ruim = ""
+    if regua_on and chs:
+        stage("régua da referência")
+        import regua as RG
+        ia_rg = RG.ia()
+        cfg_rg = dict(cfg, roles={**cfg["roles"], "draft": ia_rg})
+        for volta in range(3):
+            try:
+                nota = RG.julga(sys.modules[__name__], title, original, chs, results, cfg, log)
+            except Exception as e:                     # noqa: BLE001
+                regua_ruim = f"não deu para comparar com a referência ({str(e)[:90]})"
+                break
+            plan["regua"] = nota
+            log("régua: referência " + str(nota["ref"]) + " · novo " + str(nota["novo"]))
+            graves = {e: d for e, d in nota["abaixo"].items() if d > 0}
+            regua_ruim = ", ".join(f"{e} {nota['novo'].get(e)} × {nota['ref'].get(e)}" for e, d in graves.items() if d > RG.FOLGA)
+            if not graves or volta == 2:
+                break
+            alvos = {}
+            for r_ in nota["reescrever"]:
+                try:
+                    k_ = int(r_.get("cap")) - 1
+                except (TypeError, ValueError, AttributeError):
+                    continue
+                if 0 <= k_ < len(chs):
+                    alvos[k_] = (alvos.get(k_, "") + " " + str(r_.get("instrucao") or "")).strip()
+            if not alvos:
+                break
+            for k_, motivo in sorted(alvos.items()):
+                log(f"régua: reescrevendo o capítulo {k_ + 1}")
+                fx_ = ("ESTE CAPITULO FICOU ABAIXO DA REFERENCIA. Reescreva-o INTEIRO, em cenas, sem repetir numero ou ideia, so com fatos da ficha, "
+                       "sem desmentir o titulo. O que melhorar: " + motivo[:1500] + "\n\nVERSAO ATUAL:\n" + results[k_])
+                try:
+                    novo = call("draft", CRAFT, chapter_prompt(chs[k_], k_, fx_), cfg_rg, "draft", log, only=ia_rg)
+                    if novo and len(novo.split()) > 0.75 * len(results[k_].split()):
+                        results[k_] = novo
+                except Exception as e:                 # noqa: BLE001
+                    log(f"régua: reescrita falhou ({str(e)[:80]})")
+
     promessa_ruim = {}
     if job.get("contrato", True):                      # 30/nov: o roteiro cumpre o titulo e nao o desmente?
         stage("conferência da promessa")
@@ -4168,6 +4820,8 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
     out = os.path.join(DIRS["output"], time.strftime("%Y%m%d-%H%M%S") + "-" + slug(title))
     os.makedirs(out, exist_ok=True)
     open(os.path.join(out, "roteiro.txt"), "w", encoding="utf-8").write(script)
+    if _grava_sanitizacao(out, script, log) is not None:
+        script = open(os.path.join(out, "roteiro.txt"), encoding="utf-8").read()
     open(os.path.join(out, "descricao.md"), "w", encoding="utf-8").write(description)
     json.dump(plan, open(os.path.join(out, "plano.json"), "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     if facts:
@@ -4195,10 +4849,13 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
         json.dump({"titulo": title, "promessas": contrato, "pendencias": promessa_ruim}, open(os.path.join(out, "contrato.json"), "w", encoding="utf-8"),
                   indent=2, ensure_ascii=False)
     if promessa_ruim:                                  # 30/nov: a IA juiza erra; so trava o que o regex ve (desmentido explicito)
-        duro = {i: m for i, m in promessa_ruim.items() if DESMENTE_RX.search(results.get(i, "") or "")}
+        duro = {i: m for i, m in promessa_ruim.items() if desmentidos(results.get(i, ""))}
         if not duro:
             log("conferência da promessa: restaram só apontamentos da IA (sem desmentido explícito) — segue, veja contrato.json")
         promessa_ruim = duro
+    if regua_ruim:
+        open(os.path.join(out, "ATENCAO.txt"), "w", encoding="utf-8").write("ROTEIRO NAO ENVIADO: ficou abaixo da referencia.\n" + regua_ruim + "\n")
+        raise RoteiroParado(f"ROTEIRO PARADO: ficou abaixo da referência ({regua_ruim}). Rascunho salvo em {os.path.basename(out)} (não foi enviado).")
     if promessa_ruim:
         open(os.path.join(out, "ATENCAO.txt"), "w", encoding="utf-8").write(
             "ROTEIRO NAO ENVIADO: mesmo depois de reescrever, o texto ainda desmente ou nao cumpre o titulo.\n"
@@ -4345,6 +5002,7 @@ Mantenha a estrutura (gancho, capitulos com marcacao de tempo, fontes); mantenha
     out = os.path.join(DIRS["output"], time.strftime("%Y%m%d-%H%M%S") + "-" + slug(titulo))
     os.makedirs(out, exist_ok=True)
     open(os.path.join(out, "roteiro.txt"), "w", encoding="utf-8").write(texto)
+    _grava_sanitizacao(out, texto, log)
     files = ["roteiro.txt"]
     if descricao:
         open(os.path.join(out, "descricao.md"), "w", encoding="utf-8").write(descricao)

@@ -1,0 +1,67 @@
+/* Shorts (Doc Geral Studio): usa as mesmas cores e fontes do ui.html */
+.sh-h{font-family:var(--disp);font-weight:600;font-size:18px;letter-spacing:-.02em;margin:0 0 6px}
+.sh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.sh-v{background:var(--el2);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.sh-v b{font-size:14px;line-height:1.3}
+.sh-v small{color:var(--tx3);font-size:12px}
+.sh-v .bt{align-self:flex-start;margin-top:4px}
+.sh-lin{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.sh-lin:first-of-type{border-top:0}
+.sh-lin>div{flex:1;display:flex;flex-direction:column;gap:3px}
+.sh-lin small{color:var(--tx3);font-size:12px}
+.sh-lin:hover b{color:var(--gold2)}
+.sh-st{font-family:var(--ui);font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--tx3);font-weight:600}
+.sh-st.preparando,.sh-st.analisando,.sh-st.gerando{color:var(--gold2)}
+.sh-st.erro{color:#e5675b}
+.sh-forma{display:flex;gap:10px;flex-wrap:wrap}
+.sh-forma.pq{margin:0 0 14px}
+.sh-op{flex:1;min-width:200px;text-align:left;background:var(--el2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--tx);cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.sh-op small{color:var(--tx3);font-size:12px}
+.sh-op.on{border-color:rgba(var(--gold-rgb),.7);box-shadow:0 0 0 1px rgba(var(--gold-rgb),.35) inset}
+.sh-topo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sh-topo h2{font-family:var(--disp);font-weight:600;font-size:22px;letter-spacing:-.02em;margin:0}
+.sh-topo small{color:var(--tx3);font-size:12.5px}
+.sh-erro{border-color:rgba(229,103,91,.6)}
+.sh-and-t{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13.5px}
+.sh-barra{height:6px;border-radius:6px;background:var(--el2);margin-top:12px;overflow:hidden}
+.sh-barra i{display:block;height:100%;background:var(--ouro);transition:width .6s}
+.sh-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+.sh-dir{position:sticky;top:84px}
+.sh-player{padding:16px}
+.sh-pl-t{font-weight:600;font-size:13.5px;margin-bottom:10px;line-height:1.3}
+#sh-video{width:100%;border-radius:10px;background:#000;aspect-ratio:16/9}
+#sh-video.vert{aspect-ratio:9/16;max-height:560px}
+.sh-pedir{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 18px}
+.sh-pedir>div{flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px}
+.sh-pedir small{color:var(--tx3);font-size:12px}
+.sh-pedir label{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--tx2)}
+.sh-pedir select{width:auto;padding:6px 10px}
+.sh-chk{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.sh-chk input{width:17px;height:17px;accent-color:var(--gold)}
+.sh-acoes{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 14px;font-size:12.5px;color:var(--tx3)}
+.sh-acoes span{flex:1}
+.sh-c{padding:16px 18px;margin-bottom:12px;opacity:.72}
+.sh-c.on{opacity:1;border-color:rgba(var(--gold-rgb),.45)}
+.sh-c-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sh-nota{font-family:var(--disp);font-weight:700;font-size:15px;background:var(--ouro);color:var(--on-gold);border-radius:8px;padding:3px 8px}
+.sh-tempo{font-family:var(--mono);font-size:11px;color:var(--tx2);letter-spacing:.06em}
+.sh-tag{font-family:var(--ui);font-size:11px;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line2);border-radius:999px;padding:3px 8px;color:var(--tx3);font-weight:600}
+.sh-tag.medio{color:var(--gold2);border-color:rgba(var(--gold-rgb),.5)}
+.sh-tag.alto{color:#e5675b;border-color:rgba(229,103,91,.55)}
+.sh-tag.ok{color:#58c08a;border-color:rgba(88,192,138,.5)}
+.sh-c-corpo{display:flex;gap:16px;margin-top:12px}
+.sh-thumb{width:96px;height:170px;object-fit:cover;border-radius:10px;cursor:pointer;flex:0 0 auto;border:1px solid var(--line)}
+.sh-campos{flex:1;display:flex;flex-direction:column;gap:9px;min-width:0}
+.sh-campos label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--tx3);font-family:var(--ui);letter-spacing:.05em;text-transform:uppercase;font-weight:600}
+.sh-campos input,.sh-campos textarea{font-family:var(--body);font-size:13.5px;letter-spacing:0;text-transform:none}
+.sh-ajuste{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--tx3)}
+.sh-ajuste span{margin-left:6px}
+.sh-ajuste .bt.pq{padding:6px 9px;font-size:11px;letter-spacing:.08em}
+.sh-texto{background:var(--el2);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;line-height:1.55;color:var(--tx2)}
+.bt[disabled]{opacity:.45;cursor:not-allowed}
+@media (max-width:980px){.sh-cols{grid-template-columns:1fr}.sh-dir{position:static;order:-1}}
+.sh-num{font-family:var(--disp);font-weight:700;font-size:15px;color:var(--tx);border:1px solid var(--line2);border-radius:8px;padding:3px 9px;letter-spacing:.01em}
+.sh-nota{font-size:12px!important}
+.sh-dobra{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.sh-dobra>div{flex:1;min-width:220px}
+.sh-busca{margin:16px 0 12px}

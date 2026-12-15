@@ -96,6 +96,18 @@ deliver exactly that promise. Read the title and the context (NOT the full scrip
  "promessa": "<one short English sentence: what the viewer expects to SEE>",
  "lugar": {{"nome": "<the main real place, exact spelling>", "regiao": "<state/region>", "pais": "<country>",
            "grafias": ["<every spelling a YouTube title may use: with/without accents, English and local names>"]}} or null,
+ "tema": "<the TITLE'S THEME, copied with the title's OWN WORDS (no synonyms, nothing added): the main subject - remove it and the
+          title is left with a HOLE. e.g. 'Indian Food', 'Bass Boat', 'Fishing Boats', 'Sutherland'>",
+ "subtema": "<the SUBTHEME, also with the title's own words: the specific thing said ABOUT the theme, one step below it (often a
+             place, a time, a change) - e.g. 'Took Over Toronto', 'Nobody Buys ... Anymore', 'Disappearing in Alaska'.
+             Everything else is only the title's STRUCTURE ('How', 'Why ... Are', '7 Reasons', 'What Happened to') and is left out>",
+ "assunto_principal": "<the same as tema>",
+ "lugar_e_cenario": <true when the place is part of the SUBTEMA (swap Toronto for London and the video's theme stays: "How Indian
+                     Food Took Over Toronto", "Why Fishing Boats Are Disappearing in Alaska" -> true); false when the place IS the TEMA (remove it and nothing is left: "How People
+                     Live in Sutherland", "Ireland's Wild Atlantic Way") or when there is no place>,
+ "palavras_assunto": ["<6-15 short English keywords for the THING itself, as it looks on camera, e.g. food, restaurant, curry,
+                       kitchen, cooking, dish, biryani. NEVER a place, street, district, city, nationality, ethnic group or
+                       community name (not 'Little India', not 'South Asian', not 'Indian'): those are the setting>"],
  "idioma_local": "<ISO code of the language people speak in that place, e.g. pt, es, en>",
  "itens": [{{"nome": "<a concrete thing the video promises to show: a named place, landmark, district, person, object, event>",
             "tipo": "lugar|pessoa|objeto|evento|outro", "grafias": ["..."],
@@ -107,9 +119,11 @@ Rules: "lugar" is null when the video is not about one real place. LANGUAGE OF T
 which people of THAT place title their own YouTube videos (Goiânia -> Portuguese, Johannesburg -> English only, Kyoto ->
 Japanese); never the language of these instructions or of the narration unless it is that language. Names are short proper
 names ("Sandton", "Praça Cívica"), not descriptions; "confunde" holds names only (max 5 words each) and NEVER a district, suburb or landmark of the place itself (Soweto is part
-of Johannesburg: not "confunde"). "itens" up to {MAX_ITENS}, the most important first; include
-famous landmarks of the place even if the context only implies them (a city video promises its skyline, its famous squares,
-parks, stadium, streets). Searches ask for REAL footage (drone, walking tour, street view, aerial, archive), never for
+of Johannesburg: not "confunde"). "itens" up to {MAX_ITENS}, the most important first. When the place
+ITSELF is the subject, include its famous landmarks even if the context only implies them (a city video promises its skyline, its
+famous squares, parks, stadium, streets). When the place is only the SETTING ("lugar_e_cenario": true), the items are the main
+subject's own things (dishes, restaurants, markets, shops, people, events named in the context), NEVER the skyline, generic
+landmarks or drone views of the city. Searches ask for REAL footage (drone, walking tour, street view, aerial, archive), never for
 lists, news desks or talking heads. Never invent names.
 
 TITLE: {TITULO}
@@ -134,7 +148,10 @@ def limpa(o):
     f = {"promessa": " ".join(str(o.get("promessa") or "").split())[:240],
          "idioma_local": re.sub(r"[^a-z]", "", str(o.get("idioma_local") or "").lower())[:3],
          "buscas_gerais": _lista_str(o.get("buscas_gerais"), 4, 80),
-         "confunde": _lista_str(o.get("confunde"), MAX_CONFUNDE, 80), "lugar": None, "itens": []}
+         "confunde": _lista_str(o.get("confunde"), MAX_CONFUNDE, 80), "lugar": None, "itens": [],
+         "assunto_principal": " ".join(str(o.get("tema") or o.get("assunto_principal") or "").split())[:80],
+         "subtema": " ".join(str(o.get("subtema") or "").split())[:100],
+         "palavras_assunto": [w for w in _lista_str(o.get("palavras_assunto"), 20, 30) if norm(w)]}
     lg = o.get("lugar")
     if isinstance(lg, dict) and str(lg.get("nome") or "").strip():
         nome = " ".join(str(lg["nome"]).split())[:80]
@@ -152,7 +169,15 @@ def limpa(o):
         if len(f["itens"]) >= MAX_ITENS:
             break
     meus = [g for e in ([f["lugar"]] if f["lugar"] else []) + f["itens"] for g in e["grafias"]]
-    f["confunde"] = [c for c in f["confunde"] if not contem(c, meus)]   # um bairro do proprio lugar nunca e "outro lugar"
+    f["confunde"] = [c for c in f["confunde"] if not contem(c, meus)]
+    f["lugar_e_cenario"] = bool(o.get("lugar_e_cenario") is True and f["lugar"] and f["palavras_assunto"])
+    if f["lugar_e_cenario"]:                       # 8/dez: no place name counts as a word of the subject (Gerrard Street,
+        lugares = [f["lugar"]] + [it for it in f["itens"] if it["tipo"] == "lugar"]   # Little India: the setting, not the food)
+        pl = {w for e in lugares for g in e["grafias"] for w in norm(g).split()}
+        f["palavras_assunto"] = [w for w in f["palavras_assunto"] if not (set(norm(w).split()) & pl)
+                                 and not re.search(r"\b(asian|indian|african|american|european|arab|latino|community|people|"
+                                                   r"immigrants?|street|district|neighbou?rhood|town|city)\b", norm(w))]
+        f["lugar_e_cenario"] = bool(f["palavras_assunto"])   # um bairro do proprio lugar nunca e "outro lugar"
     return f if (f["promessa"] or f["lugar"] or f["itens"]) else {}
 
 
@@ -177,6 +202,9 @@ def ficha(work, raiz, ask, log=print):
         p.write_text(json.dumps(f, ensure_ascii=False, indent=1), encoding="utf-8")
         lg = f.get("lugar") or {}
         log(f"  promessa: {f['promessa'][:120]}" + (f" · lugar: {lg.get('nome')}" if lg else "")
+            + (f" · tema: {f['assunto_principal']}" if f.get("assunto_principal") else "")
+            + (f" · subtema: {f['subtema']}" if f.get("subtema") else "")
+            + (" (o lugar está no subtema: é só o cenário)" if f.get("lugar_e_cenario") else "")
             + f" · {len(f['itens'])} itens · confunde: {', '.join(f['confunde'][:4]) or '-'}")
         return f
     except Exception as e:                                   # noqa: BLE001 - blindagem: sem ficha, tudo como antes
@@ -190,6 +218,24 @@ def para_o_plano(f):
         return ""
     lg = f.get("lugar") or {}
     linhas = [f"\nTHE VIDEO'S PROMISE (from its title and description): {f.get('promessa') or ''}"]
+    if f.get("assunto_principal") and f.get("subtema"):            # 8/dez: tema x subtema (the student's rule)
+        linhas.append(f"- THEME (never leaves the screen for long: it is what the viewer clicked for): {f['assunto_principal']}. "
+                      f"SUBTHEME (the specific angle inside it): {f['subtema']}. Most pictures show the theme; the subtheme "
+                      "gives them context, it does not replace them.")
+    if cenario(f):
+        linhas.append(f"- The video is about {f.get('assunto_principal') or 'its subject'}; {lg.get('nome')} is only the SETTING. "
+                      "Most pictures show the main subject itself (its things, people at work, close-ups), in that place when "
+                      "the sentence names a place. Generic city pictures (skyline, drone, downtown, walking tours) only where "
+                      "the narration talks about the city itself, never as filler. The main subject's own things (a dish, "
+                      "cooking, a product) look the same in any decade: mark those subjects \"atemporal\": true.")
+    if protagonista(f):
+        n = protagonista(f)[0]
+        linhas.append(f"- PROTAGONIST: {n}. The viewer clicked to SEE this person. Create SEVERAL different subjects showing them "
+                      f"(playing or working, interview, press conference, celebration, signing, with family, off the job, earlier "
+                      f"career, photos), each with \"{n}\" in \"desc\", \"yt\" and \"foto\". Every sentence about what they did, "
+                      f"earned, chose, said or how they live uses one of these subjects: at least half of all scenes and most of the "
+                      f"hook. Generic b-roll only for a specific object or place; NEVER a stranger standing in for them "
+                      f"(no anonymous athlete, family or businessman as if it were {n}).")
     if lg:
         linhas.append(f"- Main real place: {lg['nome']}, {lg.get('regiao') or ''}, {lg.get('pais') or ''}. Its subjects are "
                       f"\"lugar\": true and their \"yt\" names it exactly (\"{lg['nome']} ... drone\").")
@@ -247,13 +293,16 @@ def nomes_proprios(aid, s, f):
     return out[:4]
 
 
-def _citados(aid, s, f):
+def _citados(aid, s, f, forte=False):
     """O lugar principal / itens-lugar da ficha que o assunto cita pelo nome (ou o principal, se ele e "lugar" sem nome)."""
     if (s or {}).get("analogia") or not f or not f.get("lugar"):
         return []                                  # 29/nov: so trava quando o VIDEO e sobre um lugar real ("Bancas de camelo" nao e)
-    citados = [e for e in entradas(f) if e[3] and contem(_txt(aid, s or {}), e[1])]
+    todas = entradas(f)
+    citados = [e for e in todas if e[3] and contem(_txt(aid, s or {}), e[1])]
     if not citados and (s or {}).get("lugar") and f.get("lugar"):
-        citados = [entradas(f)[0]]
+        citados = [todas[0]]
+    if forte and cenario(f):                       # 8/dez: the place is only the setting - the city alone never locks
+        citados = [e for e in citados if e is not todas[0]]       # (named streets, restaurants, markets still do)
     return citados
 
 
@@ -271,7 +320,7 @@ def trava(aid, s, f):
     s = s or {}
     if not (s.get("lugar") or s.get("tema")):
         return []
-    c = _citados(aid, s, f)
+    c = _citados(aid, s, f, forte=True)
     return _grafias(aid, s, f, c) if c else []
 
 
@@ -289,7 +338,10 @@ def buscas_extra(aid, s, f, n=3):
     """Buscas a mais para o assunto, tiradas da ficha (idioma local + ingles), sem repetir a busca do proprio assunto."""
     ja = norm((s or {}).get("yt") or "")
     out = []
+    todas = entradas(f)
     for e in do_assunto(aid, s, f):
+        if cenario(f) and todas and e is todas[0] and not generico(aid, s, f):
+            continue                               # 8/dez: the city's drone searches only for the city's own subject
         for q in e[2]:
             if norm(q) != ja and q not in out:
                 out.append(q)
@@ -325,3 +377,60 @@ def cobertura(B, duracoes, bl, ids_lugar, fotos_lugar, h, palavras_por_s=2.75):
             seg_h += d
     return {"total": round(100 * tot / seg_t) if seg_t else 0, "hook": round(100 * hook / seg_h) if seg_h else 0,
             "segundos": round(tot)}
+
+
+# 8/dez: ASSUNTO x CENARIO. "How Indian Food Took Over Toronto" is about FOOD; Toronto is the setting. The ficha read it as a
+# city video: 30 subjects locked to Toronto footage, 63 extra city searches, and 78% of the footage was streets and drones while
+# the dishes got 16 s. Now the ficha says when the place is only the setting; then the video's quota goes first to the main
+# subject, the city alone never locks a subject, and generic city footage (skyline, drone, walking tour) is never filler.
+CIDADE = {"skyline", "drone", "aerial", "cityscape", "downtown", "timelapse", "panorama", "panoramic", "citywide", "4k", "8k",
+          "walking", "walk", "tour", "streets", "neighbourhood", "neighborhood", "neighbourhoods", "neighborhoods"}
+
+
+def cenario(f):
+    """True when the place of the ficha is only the SETTING of the video (the subject is a thing/activity there)."""
+    return bool((f or {}).get("lugar_e_cenario") and (f or {}).get("lugar") and (f or {}).get("palavras_assunto"))
+
+
+def _palavras(aid, s):
+    return set(norm(_txt(aid, s or {})).split())
+
+
+def generico(aid, s, f):
+    """A generic picture of the setting city (skyline, drone, downtown, walking tour) - only in setting mode."""
+    if not cenario(f):
+        return False
+    s = s or {}
+    lg = f["lugar"]
+    t = _txt(aid, s)
+    if not (contem(t, lg.get("grafias") or [lg["nome"]]) or s.get("lugar")):
+        return False
+    if any(e[3] and contem(t, e[1]) for e in entradas(f)[1:]):
+        return False                               # a named street/market/restaurant of the story is not "generic"
+    return bool(_palavras(aid, s) & CIDADE)
+
+
+def protagonista(f):
+    """14/dez: a pessoa que da nome ao titulo (item "pessoa" da ficha citado nele). (nome, grafias) ou None."""
+    titulo = (f or {}).get("titulo") or ""
+    for it in (f or {}).get("itens") or []:
+        if it.get("tipo") == "pessoa" and contem(titulo, it.get("grafias") or [it["nome"]]):
+            return it["nome"], it.get("grafias") or [it["nome"]]
+    return None
+
+
+def mostra_pessoa(aid, s, f):
+    """O assunto e a propria pessoa do titulo (o nome dela no id, na descricao ou na busca)."""
+    p = protagonista(f)
+    if not p or (s or {}).get("analogia"):
+        return False
+    cheios = [g for g in p[1] if " " in g] or p[1]          # o nome inteiro: "Soto" sozinho tambem e o irmao
+    return contem(_txt(aid, s or {}), cheios)
+
+
+def principal(aid, s, f):
+    """A subject that shows the video's main subject itself (its words in id/desc/yt), not a generic city picture."""
+    if not cenario(f) or (s or {}).get("analogia") or generico(aid, s, f):
+        return False
+    meus = _palavras(aid, s)
+    return any(set(norm(w).split()) <= meus for w in f.get("palavras_assunto") or [])

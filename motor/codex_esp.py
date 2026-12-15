@@ -47,6 +47,7 @@ uso:
 """
 from __future__ import annotations
 import os
+import codex_leve  # noqa: E402  (10/dez: Codex sem maleta)
 import re
 import io
 import csv
@@ -260,7 +261,7 @@ def _mata_arvore(p):
 def _roda(argv, entrada, cwd, timeout):
     p = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                         env=_env(), creationflags=NOWIN)
+                         env=(codex_leve.env(_env()) if "image_generation" not in argv else _env()), creationflags=NOWIN)
     try:
         out, err = p.communicate(input=entrada, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -354,6 +355,10 @@ def _argv(wd, saida_msg, effort, sandbox, imagens=(), gera=False, modelo_preset=
         a += ["--enable", "image_generation"]
     if not gera and _tem("--ephemeral"):
         a += ["--ephemeral"]
+    if os.environ.get("DG_CODEX_LEVE", "1") != "0":     # 10/dez: sem os conectores/plugins do aluno (~20% menos tokens por chamada)
+        a += ["-c", "mcp_servers={}", "-c", "features.plugins=false"]
+    if not gera:
+        a += codex_leve.args()                          # 10/dez: Codex "sem maleta" (casa limpa, instrucoes curtas)
     m = (os.environ.get("ESP_CODEX_MODELO") or "").strip() or modelo_preset
     if m:
         a += ["-m", m]
