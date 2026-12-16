@@ -30,6 +30,15 @@ DEFAULT_CONFIG = {
 _cfg_lock = threading.Lock()
 
 
+class _Pula(Exception):
+    pass
+
+
+def rapido():
+    """15/dez: modo rapido (padrao): sem verificacao independente, sem revisao por IA que reescreve capitulo, sem auditoria criativa do Claude e sem conferencia da promessa por IA. DG_ROT_RAPIDO=0 volta ao completo."""
+    return os.environ.get("DG_ROT_RAPIDO", "1") != "0"
+
+
 def load_config():
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
     if os.path.exists(CONFIG_PATH):
@@ -3145,7 +3154,7 @@ Publico: {pub}
 PESQUISE CADA UM DESTES ITENS, um de cada vez:
 """ + "\n".join(linhas) + f"""
 
-Regra: ate 3 buscas POR ITEM, as melhores paginas (no idioma local tambem). 6 a 8 fatos POR ITEM ({assunto}), UM JSON POR LINHA, sempre com o campo "item" (o numero do ITEM acima, ou "contexto"):
+Regra: ate 2 buscas POR ITEM, as melhores paginas (no idioma local tambem). 6 a 8 fatos POR ITEM ({assunto}), UM JSON POR LINHA, sempre com o campo "item" (o numero do ITEM acima, ou "contexto"):
 {{"item": 0, "claim": "fato com numeros/datas", "url": "http...", "publication": "...", "excerpt": "trecho da fonte (50-200 chars)", "source_type": "primaria|institucional|academica|jornalismo|testemunhal|secundaria", "date": "YYYY-MM-DD", "confidence": "alta|media|baixa"}}
 NUNCA misture itens: cada fato e SOBRE o item do seu numero. NAO invente. Confianca 'alta' SO com URL+excerpt+fonte primaria/institucional/testemunhal. Divergencia entre fontes = 2 linhas. Sem intro/conclusao.""", cfg, "research", log)
     if por_chamada > 1 and pend:
@@ -3796,6 +3805,8 @@ def confere_promessa(contrato, results, title, cfg, log):
             ruins[i] = "frases que auditam/desmentem o titulo: " + ", ".join(f"«{a}»" for a in achados[:5])
     proms = [c for c in contrato or [] if c.get("veredito") in ("ENTREGA", "ANCORA", "GANCHO")]
     texto = "\n\n".join(f"[CAPITULO {i + 1}]\n{results[i]}" for i in sorted(results))
+    if rapido():
+        return ruins
     try:
         q = call_json("qa", "Voce confere se um roteiro cumpre o titulo. Responda so JSON.", f"""TITULO: {title}
 PROMESSAS: {json.dumps([{"trecho": c['trecho'], "veredito": c['veredito'], "dado_real": c.get('dado_real', '')} for c in proms], ensure_ascii=False)}
@@ -4104,10 +4115,10 @@ def generate(job, cfg):
             ok = [it for it in itens if it["nome"] not in set(pf["fracos"])]
             if len(ok) >= Nl:
                 break
-            extra, reserva = reserva[:Nl - len(ok) + 1], reserva[Nl - len(ok) + 1:]
-            log(f"{len(pf['fracos'])} item(ns) sem base: pesquisando {len(extra)} de reserva ({', '.join(it['nome'] for it in extra)})")
+            suplentes, reserva = reserva[:Nl - len(ok) + 1], reserva[Nl - len(ok) + 1:]     # nunca chamar de "extra": sao as NOTAS do lote
+            log(f"{len(pf['fracos'])} item(ns) sem base: pesquisando {len(suplentes)} de reserva ({', '.join(it['nome'] for it in suplentes)})")
             prontos = {k_: v for k_, v in pf["por_item"].items() if k_ not in set(pf["fracos"])}
-            itens = ok + extra
+            itens = ok + suplentes
             f2, pf2 = pesquisa_por_item(itens, info_lista, title, p, cfg, log, prontos, com_contexto=False)
             facts = [f for f in facts if f.get("item") == -1] + f2
             pf = {"por_item": {**pf["por_item"], **pf2["por_item"]}, "fracos": pf["fracos"] + pf2["fracos"]}
@@ -4151,6 +4162,8 @@ Regra: máx 3 buscas, 2 melhores páginas. 8 a 10 fatos, UM JSON POR LINHA:
 
 Regras: NÃO invente. Confiança 'alta' SÓ com URL+excerpt>50+fonte primária/institucional/testemunhal. Divergências = 2 linhas. Priorize primárias/institucionais/testemunhais e veículos sérios (BBC, Reuters, AP, AFP, Arquivos Nacionais). Sem intro/conclusão. 1 LINHA = 1 JSON = 1 FATO.""", cfg, "research", log)
 
+        if os.environ.get("DG_ROT_ANGULOS_JUNTOS", "1") != "0":      # 15/dez: uma chamada so (menos buscas no Codex)
+            angles = ["TUDO DE UMA VEZ, com NO MAXIMO 4 buscas no total (ignore o limite de 3 buscas abaixo) e 20 a 24 fatos: " + " | ".join(angles)]
         parts = []
         with ThreadPoolExecutor(max_workers=len(angles)) as ex:
             futs = {ex.submit(research, a): a for a in angles}
@@ -4211,6 +4224,7 @@ Regras: NÃO invente. Confiança 'alta' SÓ com URL+excerpt>50+fonte primária/i
             log(f"⚠ momentos da referência falhou ({type(e).__name__}: {str(e)[:100]}) — segue sem eles")
     if facts and not cong:
         classifica_local(facts)
+    if facts and not cong and not rapido():
         stage("verificação independente")
         try:
             c_, x_, n_ = verifica_fatos(facts, title, cfg, log)
@@ -4567,6 +4581,8 @@ Cada frase deve avançar a narrativa ou trazer fato novo. Escreva apenas a narra
             if duplicates > len(sentences) * 0.15:
                 issues.append(f"redundância detectada: {duplicates} frases com início idêntico; varie a estrutura e evite repetir ideias")
         try:
+            if rapido():
+                raise _Pula()
             q = call_json("qa", "Voce e editor de retencao de YouTube, rigoroso e objetivo. TAREFA EXTRA: AUDITORIA FATUAL + ANTI-REDUNDÂNCIA.",
                           f"""Avalie este capitulo (idioma: {p.get('language','')}) contra o plano. Aponte SO problemas reais, classificando a gravidade:
 "alta" = quebra a retencao ou a verdade (hook/rehook ausente, tensao despenca, trecho que soa traduzido/nao nativo, FATO SEM EVIDENCIA OU CONTRARIO A PESQUISA, REDUNDÂNCIA EXCESSIVA, ENCHIMENTO DE LINGUIÇA, nao cumpre payoff ou gancho, DESMENTE/AUDITA O TITULO ou diz que um numero do titulo esta errado/nao verificado)
@@ -4603,6 +4619,8 @@ TEXTO:
 
 Responda SOMENTE JSON: {{"ok": true/false, "issues": [{{"sev": "alta|media|baixa", "text": "problema concreto e como corrigir"}}]}}""", cfg, "qa", log)
             issues += [x.get("text", "") for x in q.get("issues", []) if isinstance(x, dict) and x.get("sev") == "alta"]
+        except _Pula:
+            pass
         except Exception as e:
             log(f"qa do capitulo {i+1} falhou: {str(e)[:100]}")
         if issues:
@@ -4714,7 +4732,7 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                     log(f"capítulo {n_}: reescrita falhou ({str(e)[:80]})")
 
     aud_glob = {"rodou": False, "motivo": "desligada (DG_ROT_AUDITORIA)"}
-    if os.environ.get("DG_ROT_AUDITORIA", "1") == "1" and chs:
+    if os.environ.get("DG_ROT_AUDITORIA", "0" if rapido() else "1") == "1" and chs:
         stage("auditoria criativa")
         aud_glob = auditoria_global(title, plan, chs, results, facts_by_id, p, cfg, log)
     plan["auditoria"] = aud_glob

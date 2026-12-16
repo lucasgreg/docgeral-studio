@@ -701,10 +701,11 @@ def _chama(partes, effort, timeout, tag, n_img=0, imagem=False, valida=None,
                 corpo["generationConfig"]["maxOutputTokens"] = MAX_SAIDA_SEGURO
                 ultimo = "400 max tokens: " + msg[:120]
                 continue
-            if e.code == 400 and "thinking" in msg.lower():
+            if e.code == 400 and "thinkingConfig" in corpo["generationConfig"] and ("thinking" in msg.lower() or "invalid argument" in msg.lower()):
                 # modelo sem thinkingConfig: tira e tenta de novo, sem gastar vida
                 corpo["generationConfig"].pop("thinkingConfig", None)
                 ultimo = "400 thinking: " + msg[:120]
+                trocas[0] = min(trocas[0] + 1, 6)     # 16/dez: com 1 tentativa só, o "continue" saía sem repetir
                 continue
             if e.code == 404 or (e.code == 400 and re.search(r"no longer available|not found|deprecated", msg, re.I)):
                 # Mac (14/nov): a model Google switched off - out for 30 days, the SAME call goes on to the next one

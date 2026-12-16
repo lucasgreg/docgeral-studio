@@ -20,6 +20,7 @@ REGRAS = (                                             # (nivel, titulo, padrao 
     ("erro", "O vídeo parou", r"⛔"),
     ("erro", "Erro no programa", r"^Traceback"),
     ("aviso", "Imagens trocadas no render: confira o vídeo", r"imagem\(ns\) faltaram"),
+    ("aviso", "O envio automático ao Dark Planner não funcionou", r"DarkPlanner automático(?: indisponível|: o app)"),
     ("aviso", "Download do YouTube falhou", r"download falhou|vídeo \S+: \w+ — pulado"),
     ("info", "Um vídeo baixado não pôde ser analisado (o resto segue)", r"tomadas \S+: .*vídeo pulado"),
     ("aviso", "Pouca filmagem real do que o título promete (os vídeos baixaram, mas poucos mostram o lugar)", r"pouca filmagem real"),

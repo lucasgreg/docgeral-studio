@@ -102,8 +102,14 @@ def _anota_uso(d):
             pass
 
 
-def _roda(prompt, cwd, timeout, ferramentas="", effort=""):
-    argv = [CLAUDE, "-p", "--output-format", "json", "--model", MODELO, "--tools", ferramentas]
+# 15/dez: o Sonnet fica so no plano; olhar imagens e tarefas pequenas vao de Haiku (poupa o limite do Claude Pro)
+MODELO_LEVE = os.environ.get("DG_CLAUDE_MODELO_LEVE", "haiku")
+TAGS_LEVES = ("diretor_videos", "diretor_estoque", "diretor_visual", "diretor_efeitos", "traduz_tela", "promessa",
+              "seguranca", "text")
+
+
+def _roda(prompt, cwd, timeout, ferramentas="", effort="", modelo=""):
+    argv = [CLAUDE, "-p", "--output-format", "json", "--model", modelo or MODELO, "--tools", ferramentas]
     # 4/dez: sem isto cada chamada levava os conectores (MCP), plugins e skills do Claude do aluno: 177 mil tokens
     # antes de ler o pedido ("responda ok" custava 177k; assim ~3k). DG_CLAUDE_LEVE=0 volta ao jeito antigo.
     if os.environ.get("DG_CLAUDE_LEVE", "1") != "0":
@@ -141,7 +147,8 @@ def _roda(prompt, cwd, timeout, ferramentas="", effort=""):
 def ask_text(prompt, effort="high", timeout=600, tag="text", valida=None):
     wd = tempfile.mkdtemp(prefix="dgclaude_")
     try:
-        return _roda("Answer directly in this single reply, without using any tool.\n\n" + prompt, wd, timeout, effort=effort)
+        return _roda("Answer directly in this single reply, without using any tool.\n\n" + prompt, wd, timeout, effort=effort,
+                     modelo=MODELO_LEVE if str(tag).startswith(TAGS_LEVES) else MODELO)
     finally:
         shutil.rmtree(wd, ignore_errors=True)
 
@@ -159,7 +166,7 @@ def ask_vision(frames, prompt, effort="medium", timeout=300, tag="visao"):
             nomes.append(nm)
         pedido = ("Use the Read tool to look at each of these image files in the current folder, in this order: %s. "
                   "Then answer in a single reply, without any other tool.\n\n%s" % (", ".join(nomes), prompt))
-        return _roda(pedido, wd, timeout, ferramentas="Read")
+        return _roda(pedido, wd, timeout, ferramentas="Read", modelo=MODELO_LEVE)
     finally:
         shutil.rmtree(wd, ignore_errors=True)
 

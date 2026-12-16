@@ -180,7 +180,13 @@ def _pergunta(papel, chama, tag, valida=None, so=None):
             continue
         tentou.append(nome)
         try:
-            r = chama(_motor(nome))
+            try:
+                r = chama(_motor(nome))
+            except Exception as e1:                   # noqa: BLE001
+                if nome != "gemini" or not any(x in str(e1).lower() for x in ("503", "high demand", "overloaded")):
+                    raise
+                time.sleep(20)
+                r = chama(_motor(nome))
         except (Exception, SystemExit) as e:            # noqa: BLE001 - Gemini's missing key is a SystemExit
             r = ""
             if isinstance(e, TimeoutError):
@@ -188,7 +194,8 @@ def _pergunta(papel, chama, tag, valida=None, so=None):
             falhas.append((nome, "%s: %s" % (type(e).__name__, str(e)[:120])))
             if isinstance(e, TimeoutError) or any(x in str(e).lower() for x in ("503", "high demand", "overloaded", "pendurou")):
                 # travou ou está sobrecarregada: as outras chamadas não esperam por ela de novo (10 min fora)
-                _marca_fora(nome, papel, "travou ou sobrecarregada: volta em 10 min", 600)
+                seg = 90 if nome == "gemini" else 600
+                _marca_fora(nome, papel, "travou ou sobrecarregada: volta em %d s" % seg, seg)
         else:
             if r and (valida is None or valida(r)):
                 _registra(papel, nome, tentou, tag, falhas)

@@ -89,6 +89,30 @@ def grava_json(p, obj):
     base.troca(tmp, p)
 
 
+def tempo_gasto(slug, pe, correndo=False):
+    """Segundos em que o video de fato rodou (parado, na fila ou com o computador desligado nao conta).
+    pedido.json: "gasto" = rodadas ja fechadas; "desde" = inicio da rodada aberta. Se o processo ja acabou e ninguem
+    fechou a conta (estudio fechado), vale ate a ultima escrita nos logs."""
+    pasta = base.PROJETOS / slug
+    gasto, desde = pe.get("gasto"), pe.get("desde")
+    if desde is None and correndo:                     # video comecado antes desta conta existir
+        try:
+            desde = (pasta / "pid.txt").stat().st_mtime
+        except OSError:
+            desde = None
+    if gasto is None and desde is None:                # video antigo: so da para confiar se nunca foi retomado
+        ini, fim = pe.get("inicio"), pe.get("fim")
+        return max(0.0, fim - ini) if ini and fim and not pe.get("retomadas") else 0.0
+    total = float(gasto or 0)
+    if desde:
+        ate = time.time()
+        if not correndo:
+            vistos = [(pasta / n).stat().st_mtime for n in ("diretor.log", "motor/run.log", "diretor/voz.log") if (pasta / n).exists()]
+            ate = max(vistos) if vistos else desde
+        total += max(0.0, ate - desde)
+    return total
+
+
 def muda_pedido(slug, **campos):
     """Changes some fields of projetos/<slug>/pedido.json without losing a change made at the same time elsewhere."""
     with _PE:
@@ -281,8 +305,17 @@ def dp_imagens_conf(novo=None):
             c["pasta"] = str(novo["pasta"]).strip()
         if novo.get("espera_min") and "acao" not in novo:
             c["espera_min"] = max(5, min(120, int(novo["espera_min"])))
+        if "auto" in novo and "acao" not in novo:
+            c["auto"] = bool(novo["auto"])
+        if novo.get("modelo") in ("auto", "nano_banana_2", "nano_banana_2_lite", "nano_banana_pro") and "acao" not in novo:
+            c["modelo"] = novo["modelo"]
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
+    import dp_api
+    if str((novo or {}).get("chave") or "").strip():
+        dp_api.grava_chave(novo["chave"])
+    if (novo or {}).get("acao") == "testar":
+        return dp_api.testa()
     if (novo or {}).get("acao") == "abrir":
         subprocess.Popen(["open", "-a", "Dark Planner"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     c = dp_imagens.conf()
@@ -306,7 +339,7 @@ def dp_imagens_conf(novo=None):
                 e["texto"] = ""
         esperas.append(e)
     return {**c, "app": Path("/Applications/Dark Planner.app").exists(), "mac": sys.platform == "darwin",
-            "esperando": (esperas[0] if esperas else None), "esperas": esperas}
+            "esperando": (esperas[0] if esperas else None), "esperas": esperas, "tem_chave": bool(dp_api.chave())}
 
 
 def dp_voz_espera():
@@ -429,8 +462,8 @@ def _dispara(slug, ped, novo):
     if os.environ.get("DG_NANO") != "1":               # Mac (13/nov): sem Nano Banana (pela chave Gemini paga, cobraria imagem)
         fila_img = [x for x in fila_img if x != "nano"]
     env = _env_chaves(dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
-                           DG_FILA_TEXTO=ok(filas.get("texto"), NOME_MOTOR) or "deepseek,gemini,codex,claude",   # 10/dez: Codex poupado (limite de 5 h do Plus)   # Otimizado: DeepSeek API (centavos) → Gemini API → Codex (GPT Go) → AGY Pro Flash → Claude Pro
-                           DG_FILA_VISAO=ok(filas.get("visao"), ("codex", "claude", "gemini", "agy")) or "gemini,codex,claude",  # 10/dez: Gemini olha as tomadas; Codex so de reserva
+                           DG_FILA_TEXTO="gemini,claude",   # 15/dez: DeepSeek so escreve roteiro; Codex so pesquisa roteiro
+                           DG_FILA_VISAO="gemini,claude",
                            DG_FILA_IMAGEM=ok(fila_img, ("codex", "nano", "flow")) or "flow,nano",
                            DG_ESTOQUE="1" if op.get("estoque", True) else "0", DOCGERAL_CREDITOS="1" if op.get("canal") else "0",
                            DG_CODEX_QUALIDADE=ped.get("qualidade") if ped.get("qualidade") in ("rapida", "equilibrada", "maxima")
@@ -454,10 +487,10 @@ def _dispara(slug, ped, novo):
                            DG_RITMO=op.get("ritmo") if op.get("ritmo") in ("simples", "equilibrado", "intenso") else "equilibrado",
                            DG_VIDEO_PCT=str(max(0, min(100, int(op.get("video_pct") if isinstance(op.get("video_pct"), (int, float)) else 100)))),
                            # Mac: o Claude (o mesmo limite do Claude Code do aluno) só de reserva, no modelo mais leve
-                           DG_DIRETOR="claude" if op.get("diretor") == "claude" else "deepseek",
+                           DG_DIRETOR="claude",
                            # Claude as the director plans with Sonnet; as a mere backup it stays on Haiku
-                           DG_CLAUDE_MODELO=os.environ.get("DG_CLAUDE_MODELO") or ("sonnet" if op.get("diretor") == "claude" else "haiku"),
-                           DG_CLAUDE_PARALELO=os.environ.get("DG_CLAUDE_PARALELO") or "2",
+                           DG_CLAUDE_MODELO=os.environ.get("DG_CLAUDE_MODELO") or "sonnet",   # so o plano; o resto vai de haiku (claude_esp)
+                           DG_CLAUDE_PARALELO=os.environ.get("DG_CLAUDE_PARALELO") or "3",
                            # QR Code de inscrição
                            DG_QR_CODE=json.dumps(ped.get("qr_code") or le_json(base.PROJETOS / slug / "pedido.json", {}).get("qr_code") or {})))
     env.pop("DG_VOZ_DP", None)
@@ -515,6 +548,7 @@ def _dispara(slug, ped, novo):
             "roteiro_dir": ped.get("roteiro_dir") or antes.get("roteiro_dir") or "", "herda_de": herda,
             "qr_code": ped.get("qr_code") or antes.get("qr_code") or {},
             "inicio": time.time() if novo else antes.get("inicio") or time.time(),
+            "gasto": 0 if novo else tempo_gasto(slug, antes), "desde": time.time(),
             "retomadas": 0 if novo else int(antes.get("retomadas") or 0) + 1})
     log = open(pasta / "diretor.log", "w" if novo else "a", encoding="utf-8")
     # Mac: cada vídeo na sua própria sessão - fechar a janela do Terminal do estúdio não derruba o vídeo (13/nov)
@@ -536,7 +570,11 @@ def _dispara(slug, ped, novo):
         log.close()
         (pasta / "pid.txt").unlink(missing_ok=True)
         _esquece_ativos()
-        pe = muda_pedido(slug, fim=time.time(), codigo=rc)
+        pe = le_json(pasta / "pedido.json", {})
+        agora = time.time()
+        ini = pe.get("desde")
+        pe = muda_pedido(slug, fim=agora, codigo=rc, desde=None,
+                         gasto=float(pe.get("gasto") or 0) + (max(0.0, agora - ini) if ini else 0))
         if rc == 0 and not pe.get("parado"):                           # delivered to output/, then the cleaning
             with open(pasta / "diretor.log", "a", encoding="utf-8") as lg:
                 entrega.entregar(slug, log=lambda m: (lg.write(f"  {m}\n"), lg.flush()))
@@ -669,7 +707,7 @@ def _adota_orfaos():
         d.unlink(missing_ok=True)
         _esquece_ativos()
         pe = le_json(base.PROJETOS / s / "pedido.json", {})
-        pe = muda_pedido(s, fim=pe.get("fim") or time.time())
+        pe = muda_pedido(s, fim=pe.get("fim") or time.time(), gasto=tempo_gasto(s, pe), desde=None)
         if "pronto" in _eventos(s) and not pe.get("parado") and not pe.get("entregue"):
             with open(base.PROJETOS / s / "diretor.log", "a", encoding="utf-8") as lg:
                 lg.write("  (o estúdio que começou este vídeo foi fechado; este estúdio fez a entrega)\n")
@@ -938,7 +976,6 @@ def progresso(slug=""):
         pesos.append(PESO["render"] * (render_n[0] / max(1, render_n[1]) if render_n else 0.02))
         if render_n:
             msgs.append(f"render: {render_n[0]} de {render_n[1]} blocos prontos")
-    fim_t = pe.get("fim") or time.time()
     etapa = next((e for e in ETAPAS if est[e] in ("rodando", "esperando")), "")
     # Mac (14/nov): beside the running stage, how far it is (a %) or, when it cannot be measured, how long it has run -
     # the student sees at a glance that it moves (it used to be a number on the render only)
@@ -969,7 +1006,7 @@ def progresso(slug=""):
             "andando": andando,
             "log": msgs[-9:], "erro": erro, "pronto": fim, "lang": pe.get("lang") or "", "entregue": pe.get("entregue") or "",
             "pct": 100 if fim else round(100 * sum(pesos) / total) if total else 0,
-            "segundos": round(fim_t - (pe.get("inicio") or fim_t)),
+            "segundos": round(tempo_gasto(slug, pe, corre)),
             "video": f"/arquivo/{slug}/video" if fim else "", "duracao": round(duracao(video) / 60, 1) if fim else 0}
 
 
@@ -1014,7 +1051,7 @@ def videos():
             total = (_eventos(slug).get("pronto") or {}).get("total_s")
             d.update(estado="pronto", pct=100, duracao=pe.get("duracao") or round(duracao(video_de(slug)) / 60, 1),
                      gb=round(tamanho_projeto(slug) / 1e9, 1),                  # v21's "Limpar" shows what it frees
-                     feito_em=round(total / 60) if total else round(((pe.get("fim") or 0) - (pe.get("inicio") or 0)) / 60) if pe.get("fim") else 0)
+                     feito_em=round((pe.get("gasto") or total or tempo_gasto(slug, pe)) / 60))
         else:
             ev = _eventos(slug)
             ultima = next((e for e in ("render", "roteiro", "escolha", "downloads", "busca", "plano", "blocos") if e in ev), "")
@@ -1083,7 +1120,7 @@ def projetos():
             pe = muda_pedido(slug, duracao=round(duracao(v) / 60, 1))
         out.append({"slug": slug, "nome": pe.get("nome") or slug, "data": time.strftime("%d/%m %H:%M", time.localtime(pe.get("inicio") or 0)),
                     "pronto": bool(v), "duracao": pe.get("duracao") or 0,
-                    "feito_em": round(((pe.get("fim") or 0) - (pe.get("inicio") or 0)) / 60, 1) if pe.get("fim") else 0,
+                    "feito_em": round(tempo_gasto(slug, pe, slug in ativos()) / 60, 1) if pe.get("fim") else 0,
                     "rodando": slug in ativos(), "gb": round(tamanho_projeto(slug) / 1e9, 1)})
     return out
 
@@ -1415,6 +1452,8 @@ class H(BaseHTTPRequestHandler):
             if not f:
                 return self._manda(404, {"erro": "não achei"})
             return self._arquivo(f, "image/jpeg" if f.suffix.lower() == ".jpg" else "video/mp4")
+        if u.path == "/hist/ui.js":                                    # histórico de produção (botão ao lado do tema)
+            return self._manda(200, (AQUI / "historico_ui.js").read_bytes(), "application/javascript; charset=utf-8")
         if u.path == "/dp/ui.js":                                      # Imagens pelo DarkPlanner: cartão em Configurações e aviso na tela
             return self._manda(200, (AQUI / "dp_ui.js").read_bytes(), "application/javascript; charset=utf-8")
         if u.path in ("/rot/ui.js", "/rot/ui.css"):                    # Roteiros: tela (JS e CSS ao lado do ui.html)
@@ -1466,6 +1505,8 @@ class H(BaseHTTPRequestHandler):
                 # the whole language at once (up to 1000): the screen filters, sorts and shows "Mostrar mais" locally
                 return self._manda(200, vz.catalogo(lang=q.get("lang", "pt"), busca=q.get("busca", ""), genero=q.get("genero", ""),
                                                     pagina=int(q.get("pagina") or 1), por_pagina=int(q.get("por_pagina") or 1000)))
+            if u.path == "/api/historico":
+                return self._manda(200, _modulo("historico").historico())
             if u.path == "/api/dp-imagens":
                 return self._manda(200, dp_imagens_conf())
             if u.path == "/api/youtube":                  # 14/dez: "confirme que voce nao e um robo"

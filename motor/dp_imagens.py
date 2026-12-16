@@ -26,7 +26,9 @@ from pathlib import Path
 import base
 
 CONF_F = base.RAIZ / "dados" / "imagens_dp.json"
-CONF_PADRAO = {"ativo": False, "pasta": str(Path.home() / "Downloads" / "DarkPlanner" / "creator"), "espera_min": 40}
+CONF_PADRAO = {"ativo": False, "pasta": str(Path.home() / "Downloads" / "DarkPlanner" / "creator"), "espera_min": 40,
+               "auto": False, "modelo": "auto"}
+MODELOS = ("nano_banana_2", "nano_banana_2_lite", "nano_banana_pro")   # "auto": nesta ordem, muda quando um para
 APP = "Dark Planner"
 
 
@@ -132,6 +134,165 @@ def recupera_atrasadas(jobs, log=print):
     return n
 
 
+def _reescreve(prompt):
+    """Prompt barrado pelo filtro do Google: uma reescrita barata; sem IA, desiste (a imagem vai para o Flow)."""
+    try:
+        import llm
+        r = llm.ask_text("An image generator refused this prompt for content policy. Rewrite it: same scene and style, no "
+                         "real people, no violence, no minors, no brands. Answer only the new prompt.\n\n" + prompt,
+                         effort="low", timeout=60, tag="text")
+        return " ".join((r or "").split())
+    except Exception:                                  # noqa: BLE001
+        return ""
+
+
+def _automatico(jobs, c, log):
+    """Envia os prompts pela API local do app, acompanha e baixa. None = a API não deu: usar o modo de colar."""
+    import dp_api
+    a, motivo = dp_api.conecta()
+    if not a:
+        log(f"  DarkPlanner automático indisponível: {motivo}. Seguindo no modo de colar.")
+        return None
+    slug = _slug_do_png(jobs[0][2])
+    pasta = base.PROJETOS / slug / "dp"
+    pasta.mkdir(parents=True, exist_ok=True)
+    est_f = pasta / "api.json"                                   # o que já foi pedido: uma retomada não pede de novo
+    try:
+        est = json.loads(est_f.read_text(encoding="utf-8"))
+    except Exception:                                  # noqa: BLE001
+        est = {}
+    porchave = {j[0]: j for j in jobs}
+
+    def salva():
+        est_f.write_text(json.dumps(est, ensure_ascii=False, indent=1), encoding="utf-8")
+    ordem = list(MODELOS) if c["modelo"] not in MODELOS else [c["modelo"]]
+    vez = [0]
+
+    def troca(motivo):
+        if vez[0] + 1 >= len(ordem):
+            return False
+        vez[0] += 1
+        log(f"  DarkPlanner: {ordem[vez[0] - 1]} {motivo}; passando para {ordem[vez[0]]}")
+        return True
+
+    def envia(prompt):
+        while True:
+            try:
+                return dp_api.envia(a, est["projeto"], prompt, ordem[vez[0]])
+            except Exception as e:                     # noqa: BLE001
+                if getattr(e, "code", 0) != 400 or not troca("foi recusado pelo app"):
+                    raise
+
+    try:
+        try:
+            vivos = dp_api.jobs(a, est["projeto"]) if est.get("projeto") is not None else None
+        except Exception:                              # noqa: BLE001 - projeto apagado no app
+            vivos = None
+        if not vivos:
+            est = {"projeto": dp_api.cria_projeto(a, f"DG {slug}"), "pedidos": {}}
+            vivos = {}
+        ja = {k for i, k in est["pedidos"].items() if i in vivos and vivos[i].get("status") != "failed"}
+        novos = [j for j in jobs if j[0] not in ja]
+        for chave, prompt, _ in novos:                           # em série: o app numera na ordem do envio
+            est["pedidos"][envia(" ".join(prompt.split()))] = chave
+            salva()
+        log(f"  DarkPlanner automático: {len(novos)} imagens pedidas ({len(jobs) - len(novos)} já estavam na fila)")
+    except Exception as e:                             # noqa: BLE001
+        log(f"  DarkPlanner automático: o app recusou o pedido ({type(e).__name__}: {str(e)[:100]})")
+        if not est.get("pedidos"):
+            return None                                          # nada pedido: dá para colar à mão sem duplicar
+    feitas, refeitas, t0 = {}, {}, time.time()
+    folga = float(os.environ.get("DG_DP_FOLGA_MIN", "10") or 10) * 60
+    teto = t0 + float(os.environ.get("DG_DP_TETO_MIN", "180") or 180) * 60
+    ultima, aviso, erros = t0, t0, 0
+    trocou = t0
+    while len(feitas) < len(jobs):
+        agora = time.time()
+        if agora > teto or (agora > t0 + float(c["espera_min"]) * 60 and agora > ultima + folga):
+            break
+        time.sleep(5)
+        try:
+            vivos = dp_api.jobs(a, est["projeto"])
+            erros = 0
+        except Exception:                              # noqa: BLE001
+            erros += 1
+            if erros >= 24:
+                log("  DarkPlanner automático: o app parou de responder")
+                break
+            continue
+        abertos = set()
+        for jid, chave in list(est["pedidos"].items()):
+            j = vivos.get(jid)
+            if not j or chave not in porchave or chave in feitas:
+                continue
+            st = j.get("status")
+            if st == "done":
+                try:
+                    tmp = pasta / f"_{jid}.bin"
+                    tmp.write_bytes(a.pede(f"/api/jobs/{jid}/file", cru=True, timeout=90))
+                    if tmp.stat().st_size > 5000 and _converte(tmp, porchave[chave][2]):
+                        feitas[chave] = round(time.time() - t0, 1)
+                        ultima = time.time()
+                    tmp.unlink(missing_ok=True)
+                except Exception:                      # noqa: BLE001 - arquivo ainda não pronto: próxima volta
+                    abertos.add(chave)
+            elif st != "failed":
+                abertos.add(chave)
+        for jid, chave in list(est["pedidos"].items()):
+            j = vivos.get(jid)
+            if not j or j.get("status") != "failed" or chave in feitas or chave in abertos or chave not in porchave:
+                continue
+            n = refeitas.get(chave, 0)
+            if n >= 2:
+                continue
+            refeitas[chave] = n + 1
+            erro = str(j.get("error") or "")
+            try:
+                if any(x in erro.upper() for x in ("UNSAFE", "SEXUAL", "DANGER", "PROMINENT", "MINOR", "POLICY")):
+                    novo = _reescreve(porchave[chave][1])
+                    if not novo:
+                        continue
+                    del est["pedidos"][jid]
+                    est["pedidos"][envia(novo)] = chave
+                    salva()
+                else:
+                    if any(x in erro.upper() for x in ("QUOTA", "MODEL", "CREDIT")) and (troca("ficou sem cota") or vez[0]):
+                        del est["pedidos"][jid]
+                        est["pedidos"][envia(" ".join(porchave[chave][1].split()))] = chave
+                        salva()
+                    else:
+                        a.pede(f"/api/jobs/{jid}/retry", {})
+                abertos.add(chave)
+            except Exception:                          # noqa: BLE001
+                pass
+        parados = [(i, k) for i, k in est["pedidos"].items() if k in porchave and k not in feitas
+                   and (vivos.get(i) or {}).get("status") == "pending"]
+        sem_modelo = any((vivos.get(i) or {}).get("waiting_reason") in ("model_unavailable", "quota_reached") for i, _ in parados)
+        quieto = time.time() - max(ultima, trocou) > float(os.environ.get("DG_DP_TROCA_MIN", "6") or 6) * 60
+        if parados and (sem_modelo and time.time() - trocou > 60 or quieto) and troca("parou de gerar"):
+            trocou = time.time()
+            for jid, chave in parados:                           # só os que ainda nem começaram: nada é gerado duas vezes
+                try:
+                    a.pede(f"/api/jobs/{jid}", metodo="DELETE")
+                    del est["pedidos"][jid]
+                    est["pedidos"][envia(" ".join(porchave[chave][1].split()))] = chave
+                    salva()
+                    abertos.add(chave)
+                except Exception:                      # noqa: BLE001
+                    pass
+        if not abertos and len(feitas) < len(jobs):              # tudo que falta falhou de vez
+            break
+        if time.time() - aviso > 60:
+            aviso = time.time()
+            motivos = sorted({str(j.get("waiting_reason")) for j in vivos.values() if j.get("waiting_reason")})
+            log(f"  DarkPlanner: {len(feitas)} de {len(jobs)} imagens recebidas ({int((aviso - t0) / 60)} min)"
+                + (f"; o app está esperando: {', '.join(motivos)}" if motivos else ""))
+    faltam = len(jobs) - len(feitas)
+    log(f"  DarkPlanner: {len(feitas)} de {len(jobs)} imagens recebidas"
+        + (f"; as {faltam} que faltam vão para o próximo motor (Flow)" if faltam else ""))
+    return {j[0]: feitas.get(j[0]) for j in jobs}
+
+
 def gen_many(jobs, workers=10, log=print, ref=None, prefixo=None):
     """jobs = [(chave, prompt, png_saida)] -> {chave: segundos | None}. Ver o texto do módulo."""
     try:
@@ -142,6 +303,10 @@ def gen_many(jobs, workers=10, log=print, ref=None, prefixo=None):
     if not jobs or not ativo():
         return {}
     c = conf()
+    if c["auto"]:
+        r = _automatico(jobs, c, log)
+        if r is not None:
+            return r
     slug = _slug_do_png(jobs[0][2])
     pasta_proj = base.PROJETOS / slug / "dp"
     pasta_proj.mkdir(parents=True, exist_ok=True)

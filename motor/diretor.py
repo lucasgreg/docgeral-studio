@@ -722,7 +722,7 @@ def fila_diretor():
     only when both fail (4/dez: spares the student's Claude 5 h window). DG_FILA_DIRETOR changes the order."""
     if (os.environ.get("DG_DIRETOR") or "").lower() in ("claude", "agy"):
         f = tuple(x.strip() for x in (os.environ.get("DG_FILA_DIRETOR") or "").split(",") if x.strip())
-        f = f or ("deepseek", "codex", "claude", "gemini")   # 10/dez: plano no DeepSeek (centavos); Codex/Claude so de reserva
+        f = f or ("claude", "gemini")   # 15/dez (pedido do aluno): plano no Claude; DeepSeek e Codex fora dos videos
         return tuple(x for x in f if x != "agy" or os.environ.get("DG_USA_AGY") == "1")   # 10/dez: sem AGY
     return None
 
@@ -2044,7 +2044,7 @@ def _pega(url, dest):
 # that fails, or that no engine could judge, leaves the candidates: the subject's next photo, a stock photo or an AI picture
 # takes the block, never a hole.
 REAIS = ("commons", "archive.org")
-OLHO_SEGURANCA = ("gemini", "codex", "claude")    # Mac (17/nov): AGY Ultra (Flash) na frente, sem travar no Gemini grátis nem gastar Claude
+OLHO_SEGURANCA = ("gemini", "claude")    # Mac (17/nov): AGY Ultra (Flash) na frente, sem travar no Gemini grátis nem gastar Claude
 REGRA_TEXTO = ("SAFETY RULE - bar ONLY content for adults (18+). You cannot see these photos: judge each one by its title, "
                "description and categories AND by what you know of the artwork, statue or photograph they name (Botticelli's "
                "Birth of Venus, Michelangelo's David, Ingres' odalisques are nudes). Mark as unsafe a photo that probably SHOWS "
@@ -2110,9 +2110,9 @@ def _sem_adulto(thumbs, cands, pasta, por_folha=6):
                               for i, (a, k) in enumerate(grupo))
             txt = llm.ask_text(f"{REGRA_TEXTO}\n\n{lista}\n\nAnswer ONE JSON object: {{\"safe\": [numbers of the photos that "
                                "are clearly fine], \"unsafe\": [numbers that are not, or that you are not sure about]}}.",
-                               effort="low", timeout=180, tag=f"seguranca_fotos_texto_{n}", so=("deepseek",))
+                               effort="low", timeout=180, tag=f"seguranca_fotos_texto_{n}", so=("claude",))
             ok = _veredito(txt, total)
-            quem = "deepseek (só o texto)" if ok is not None else ""
+            quem = "claude (só o texto)" if ok is not None else ""
         return [(ak, i in (ok or set()), quem) for i, ak in enumerate(grupo)]
     grupos = [alvo[i:i + por_folha] for i in range(0, len(alvo), por_folha)]
     with ThreadPoolExecutor(T_FOLHAS) as ex:                                   # the sheets are looked at side by side

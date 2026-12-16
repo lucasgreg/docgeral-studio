@@ -14,11 +14,20 @@ async function cartao(){
    <p class="dica" style="margin:0 0 10px">Mais rápido que o Flow: o app do DarkPlanner gera o lote inteiro de uma vez. Ligado, sempre que um vídeo precisar de imagens de IA o estúdio junta os prompts numerados, <b>copia para a área de transferência</b>, abre o DarkPlanner e avisa o nome do projeto. Você faz só: <b>Novo projeto → nome → colar (Cmd+V)</b>. O estúdio vigia a pasta, pega as imagens sozinho e segue o vídeo. O que não chegar no prazo vai para o Flow.</p>
    ${c.mac&&c.app?"":`<div class="rt-err" style="display:block">${c.mac?"O app DarkPlanner não está em /Applications.":"Este modo é só para o Mac."}</div>`}
    <label class="chk" style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="dp-ativo" ${c.ativo?"checked":""}><span>Usar o app DarkPlanner para gerar as imagens de IA</span></label>
-   <label class="eyebrow">Pasta onde o DarkPlanner salva os projetos</label><input type="text" id="dp-pasta" value="${esc(c.pasta)}">
+   <label class="chk" style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="dp-auto" ${c.auto?"checked":""}><span><b>Modo automático</b>: o estúdio cria o projeto, envia os prompts e baixa as imagens sozinho (o app precisa estar logado)</span></label>
+   <label class="eyebrow">Chave da API do app (no Dark Planner: Configurações › API)</label>
+   <input type="password" id="dp-chave" autocomplete="off" placeholder="${c.tem_chave?"chave salva (deixe vazio para manter)":"cole a chave aqui"}">
+   <label class="eyebrow" style="margin-top:8px">Modelo de imagem no modo automático</label>
+   <select id="dp-modelo">${[["auto","Automático (recomendado)"],["nano_banana_2","Nano Banana 2"],["nano_banana_2_lite","Nano Banana 2 Lite"],["nano_banana_pro","Nano Banana Pro"]].map(([v,n])=>`<option value="${v}" ${c.modelo===v?"selected":""}>${n}</option>`).join("")}</select>
+   <label class="eyebrow" style="margin-top:8px">Pasta onde o DarkPlanner salva os projetos</label><input type="text" id="dp-pasta" value="${esc(c.pasta)}">
    <label class="eyebrow" style="margin-top:8px">Esperar as imagens por até (minutos)</label><input type="number" id="dp-min" min="5" max="120" value="${+c.espera_min||40}" style="max-width:120px">
-   <div style="margin-top:12px"><button class="bt pq" id="dp-salvar">Salvar</button></div>`;
+   <div style="margin-top:12px"><button class="bt pq" id="dp-salvar">Salvar</button> <button class="bt pq" id="dp-testar">Salvar e testar a conexão</button></div>`;
   pag.insertBefore(d,pag.firstChild);
-  $("#dp-salvar").onclick=async()=>{const r=await API("/api/dp-imagens",{ativo:$("#dp-ativo").checked,pasta:$("#dp-pasta").value,espera_min:+$("#dp-min").value||40});toast(r.erro||(r.ativo?"Ligado: as imagens vão pelo DarkPlanner.":"Desligado: as imagens vão pelo Flow."))};
+  const salva=async()=>{const r=await API("/api/dp-imagens",{ativo:$("#dp-ativo").checked,auto:$("#dp-auto").checked,modelo:$("#dp-modelo").value,chave:$("#dp-chave").value,pasta:$("#dp-pasta").value,espera_min:+$("#dp-min").value||40});
+    if(!r.erro&&$("#dp-chave").value){$("#dp-chave").value="";$("#dp-chave").placeholder="chave salva (deixe vazio para manter)"}return r};
+  $("#dp-auto").onchange=()=>{if($("#dp-auto").checked)$("#dp-ativo").checked=true};
+  $("#dp-salvar").onclick=async()=>{const r=await salva();toast(r.erro||(!r.ativo?"Desligado: as imagens vão pelo Flow.":r.auto?"Ligado no modo automático.":"Ligado no modo de colar."))};
+  $("#dp-testar").onclick=async()=>{const s=await salva();if(s.erro)return toast(s.erro);toast("Testando o Dark Planner…");const r=await API("/api/dp-imagens",{acao:"testar"});toast(r.erro||r.texto)};
 }
 
 let ultimo="";
