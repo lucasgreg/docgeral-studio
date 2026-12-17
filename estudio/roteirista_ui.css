@@ -73,3 +73,19 @@
 .rt-voz-nome b{font-size:13.5px}
 .rt-voz-fav{color:var(--gold)}
 .rt-voz-ok{flex:none;color:var(--gold2);font-weight:700;width:18px;text-align:center}
+/* 16/dez: telas limpas */
+.rt-ch.rt-so{min-height:92px;display:flex;flex-direction:column;justify-content:center;gap:4px}.rt-ch.rt-so h3{margin:0}
+.rt-job.rt-pronto{flex-wrap:nowrap;padding:11px 0}.rt-pronto .t{min-width:0}.rt-pronto .bts{flex-wrap:nowrap;flex:none}
+.rt-enviado{color:#3fae74;border-color:rgba(63,174,116,.45)}
+.rt-info{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.rt-info-t{margin:14px 0 4px;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--tx3)}
+@media(max-width:900px){.rt-job.rt-pronto,.rt-pronto .bts{flex-wrap:wrap}}
+/* 16/dez: "Ver" em popup */
+.rt-modal-box.rt-largo{width:min(980px,100%);height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.rt-largo h2{padding-right:30px;line-height:1.35}.rt-largo .rt-topo{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.rt-largo .rt-pre{flex:1;min-height:0;max-height:none}
+.rt-job.rt-pronto{padding-left:10px;padding-right:10px;border-radius:10px;transition:background .12s,box-shadow .12s}
+.rt-job.rt-pronto:hover{background:var(--hover);box-shadow:inset 3px 0 0 var(--gold)}
+/* 16/dez: explicação das opções atrás do ⓘ */
+.rt-inf{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:8px;border-radius:50%;border:1px solid var(--line2);background:none;color:var(--tx3);font:italic 700 12px/1 Georgia,serif;cursor:pointer;vertical-align:middle}
+.rt-inf:hover,.rt-inf[aria-expanded="true"]{border-color:var(--gold);color:var(--gold);background:var(--hover)}
+.rt-chk .rt-sub.rt-ex{display:none}.rt-chk .rt-sub.rt-ex.aberta{display:block;margin-top:6px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--el2);line-height:1.55;cursor:default}

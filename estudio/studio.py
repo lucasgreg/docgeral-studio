@@ -1452,6 +1452,14 @@ class H(BaseHTTPRequestHandler):
             if not f:
                 return self._manda(404, {"erro": "não achei"})
             return self._arquivo(f, "image/jpeg" if f.suffix.lower() == ".jpg" else "video/mp4")
+        if u.path == "/dossie/ui.js":                                  # Dossiê: a linha do tempo de cada vídeo
+            return self._manda(200, (AQUI / "dossie_ui.js").read_bytes(), "application/javascript; charset=utf-8")
+        m = re.match(r"^/dossie/arq/([a-z0-9-]+)/(video|onda\.png|[0-9]+\.jpg)$", u.path)
+        if m:
+            f = _modulo("dossie").arquivo(m.group(1), m.group(2))
+            if not f:
+                return self._manda(404, {"erro": "não achei"})
+            return self._arquivo(f, "video/mp4" if m.group(2) == "video" else "image/png" if m.group(2) == "onda.png" else "image/jpeg")
         if u.path == "/hist/ui.js":                                    # histórico de produção (botão ao lado do tema)
             return self._manda(200, (AQUI / "historico_ui.js").read_bytes(), "application/javascript; charset=utf-8")
         if u.path == "/dp/ui.js":                                      # Imagens pelo DarkPlanner: cartão em Configurações e aviso na tela
@@ -1505,6 +1513,10 @@ class H(BaseHTTPRequestHandler):
                 # the whole language at once (up to 1000): the screen filters, sorts and shows "Mostrar mais" locally
                 return self._manda(200, vz.catalogo(lang=q.get("lang", "pt"), busca=q.get("busca", ""), genero=q.get("genero", ""),
                                                     pagina=int(q.get("pagina") or 1), por_pagina=int(q.get("por_pagina") or 1000)))
+            if u.path == "/api/dossie/lista":
+                return self._manda(200, _modulo("dossie").lista())
+            if u.path == "/api/dossie/item":
+                return self._manda(200, _modulo("dossie").item(dict(urllib.parse.parse_qsl(u.query)).get("slug", "")))
             if u.path == "/api/historico":
                 return self._manda(200, _modulo("historico").historico())
             if u.path == "/api/dp-imagens":

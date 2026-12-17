@@ -1,10 +1,10 @@
-/* 16/dez: histórico de produção (botão ao lado do modo claro/escuro) */
+/* 16/dez: histórico de produção (botão antes do modo claro/escuro) */
 (function(){
 "use strict";
 const tema=document.getElementById("bt-tema");if(!tema||typeof API!=="function")return;
 const b=document.createElement("button");b.className="redondo";b.id="bt-hist";b.title="Sua produção";b.setAttribute("aria-label","Sua produção");
 b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>';
-tema.after(b);
+tema.before(b);
 const fecha=()=>{const p=document.getElementById("hist-pop");if(p)p.remove()};
 b.onclick=async()=>{
   if(document.getElementById("hist-pop"))return fecha();

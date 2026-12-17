@@ -110,19 +110,24 @@ function seloDados(h){
   const d=h.dados;if(!d)return"";
   if(d.verificado)return `<div class="rt-sub" style="color:#6fcf97">✓ dados conferidos por 2ª fonte · ${d.confirmados} confirmados${d.contraditos?` · ${d.contraditos} corrigidos`:""}${d.frases_corrigidas?` · ${d.frases_corrigidas} frase(s) ajustadas`:""}${d.sem_verificar?` · ${d.sem_verificar} atribuídos à fonte`:""}</div>`;
   return `<div class="rt-sub" style="color:var(--gold2)">⚠ sem 2ª fonte (IA de conferência sem cota): números atribuídos à fonte e auditados · ${d.frases_corrigidas||0} frase(s) ajustadas <button class="bt pq" data-rt="conferir" data-dir="${h.dir}" title="Gasta IA: confere os números por uma 2ª fonte e corrige o texto. Faça ANTES de enviar para a produção.">🔎 Conferir ${(h.producao||{}).ok?"(já enviado: só vale se ainda estiver na fila)":"antes de enviar"}</button></div>`}
+function popInfo(dir){
+  const h=R.e.historico.find(x=>x.dir===dir);if(!h)return;
+  const lin=(a,b)=>`<div class="rt-info"><span>${a}</span><b>${b}</b></div>`;
+  popup("Detalhes do roteiro",`<p style="margin:0 0 12px;line-height:1.45"><b>${esc(h.title)}</b></p>
+   ${lin("Palavras",h.words.toLocaleString("pt-BR"))}${lin("Feito em",fmt(h.seconds))}${lin("Criado",new Date(h.created*1000).toLocaleString("pt-BR"))}
+   ${h.timeline?`<h4 class="rt-info-t">Etapas</h4>${etapasHtml([],0,h.timeline)}`:""}
+   ${h.usage?`<h4 class="rt-info-t">IAs usadas</h4><div class="rt-sub" style="line-height:1.7">${usoHtml(h.usage).split(" &nbsp;|&nbsp; ").join("<br>")}</div>`:""}
+   ${h.dados?`<h4 class="rt-info-t">Conferência dos dados</h4>${seloDados(h)}`:""}
+   <div class="bts" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:16px"><a class="bt pq" href="/rot/zip/${h.dir}" download>⬇ Tudo .zip</a>${h.ordem&&h.lote_n>1&&!h.adaptado_de?`<a class="bt pq" href="/rot/zip/lote_${h.lote}" download>⬇ Envio todo (em ordem)</a>`:""}${(h.producao||{}).ok?`<button class="bt pq" data-rt="enviar" data-dir="${h.dir}" data-reenvia="1">↻ Mandar para produção de novo</button>`:""}</div>`);
+}
 function prontoHtml(h){
-  const p=h.producao||{},c=R.e.canais.find(x=>x.id===h.profile);
-  const url=`/rot/arq/${h.dir}`;
-  const prod=p.ok?`<span class="rt-ok">✓ enviado para a produção</span> <button class="bt pq" data-rt="enviar" data-dir="${h.dir}" data-reenvia="1" title="Mandar de novo">↻</button> <button class="bt pq" data-ir="estudio/andamento">ver andamento</button>`
-    :`<button class="bt pq" style="border-color:rgba(var(--gold-rgb),.6);color:var(--gold2)" data-rt="enviar" data-dir="${h.dir}">▶ Enviar para produção</button>`;
-  return `<div class="rt-job" data-dir="${h.dir}"><label class="rt-sel" style="display:flex;align-items:center;gap:8px;margin-right:8px"><input type="checkbox" class="rt_hist_sel" data-dir="${h.dir}"><span style="font-size:14px">☐</span></label><div class="t">${h.adaptado_de?`<div class="rt-langtop"><span class="rt-badge-adapt" style="background:var(--gold);color:#000;padding:2px 6px;border-radius:4px;font-size:11.5px;font-weight:700">${esc((h.lang_iso||"").toUpperCase())}</span> · ${esc(h.idioma||"")}</div>`:""}${h.ordem&&!h.adaptado_de?`<span class="rt-etapa">${h.ordem}${h.lote_n?"/"+h.lote_n:""}</span> `:""}${h.adaptado_de?"":`<span class="rt-lang">${esc(h.lang_iso?h.lang_iso.toUpperCase():"")} ${esc(h.idioma||"")}</span> `}<b>${esc(h.title)}</b>${h.venda?' <span class="rt-etapa">com venda</span>':""}${c&&R.view!=="canal"?` <span class="rt-sub">· ${esc(c.name)}</span>`:""}
-   <div class="rt-sub">${h.words.toLocaleString("pt-BR")} palavras · feito em <b>${fmt(h.seconds)}</b> · ${new Date(h.created*1000).toLocaleString("pt-BR")}</div>
-   ${etapasHtml([],0,h.timeline)}<div class="rt-sub" style="margin-top:3px">${usoHtml(h.usage)}</div>
-   ${seloDados(h)}${p.ok===false&&p.erro?`<div class="rt-err">produção recusou: ${esc(p.erro)}</div>`:""}</div>
-   <div class="bts"><button class="bt pq" data-rt="ver" data-dir="${h.dir}" data-f="roteiro.txt">Ver</button>
-   <a class="bt pq" href="${url}/roteiro.txt?baixar=1" download>⬇ .txt</a><a class="bt pq" href="/rot/zip/${h.dir}" download>Tudo .zip</a>${h.adaptado_de?"":`<button class="bt pq" data-rt="adaptar-abre" data-dir="${h.dir}" title="Adaptar este roteiro para outros idiomas">🌍 Adaptar</button>`}${h.ordem&&h.lote_n>1&&!h.adaptado_de?`<a class="bt pq" href="/rot/zip/lote_${h.lote}" download title="Todos os roteiros deste envio, em ordem">⬇ envio todo</a>`:""}
-   <button class="bt pq" data-rt="editar-titulo" data-dir="${h.dir}" title="Editar título">✏️</button>
-   ${prod}<button class="bt pq" data-rt="apagar" data-dir="${h.dir}" title="Apagar">🗑</button></div></div>`;
+  const p=h.producao||{},c=R.e.canais.find(x=>x.id===h.profile),d=h.dados;
+  const prod=p.ok?`<button class="bt pq rt-enviado" data-ir="estudio/andamento" title="Ver o andamento">✓ Enviado</button>`
+    :`<button class="bt pq" style="border-color:rgba(var(--gold-rgb),.6);color:var(--gold2)" data-rt="enviar" data-dir="${h.dir}">▶ Produzir</button>`;
+  return `<div class="rt-job rt-pronto" data-dir="${h.dir}"><input type="checkbox" class="rt_hist_sel" data-dir="${h.dir}"><div class="t">${h.ordem&&h.lote_n>1&&!h.adaptado_de?`<span class="rt-etapa">${h.ordem}/${h.lote_n}</span> `:""}${h.lang_iso?`<span class="rt-lang" title="${esc(h.idioma||"")}">${esc(h.lang_iso.toUpperCase())}</span> `:""}<b>${esc(h.title)}</b>
+   <div class="rt-sub">${c&&R.view!=="canal"?esc(c.name)+" · ":""}${h.words.toLocaleString("pt-BR")} palavras · ${new Date(h.created*1000).toLocaleDateString("pt-BR")}${h.venda?" · com venda":""}${d&&!d.verificado?' · <span style="color:var(--gold2)">⚠ dados sem 2ª fonte</span>':""}</div>
+   ${p.ok===false&&p.erro?`<div class="rt-err">produção recusou: ${esc(p.erro)}</div>`:""}</div>
+   <div class="bts">${prod}<button class="bt pq" data-rt="ver" data-dir="${h.dir}" data-f="roteiro.txt">Ver</button><a class="bt pq" href="/rot/arq/${h.dir}/roteiro.txt?baixar=1" download title="Baixar o texto">⬇</a>${h.adaptado_de?"":`<button class="bt pq" data-rt="adaptar-abre" data-dir="${h.dir}" title="Adaptar para outros idiomas">🌍</button>`}<button class="bt pq" data-rt="editar-titulo" data-dir="${h.dir}" title="Editar título">✏️</button><button class="bt pq" data-rt="info" data-dir="${h.dir}" title="Detalhes: etapas, IAs, dados e downloads">ⓘ</button><button class="bt pq" data-rt="apagar" data-dir="${h.dir}" title="Apagar">🗑</button></div></div>`;
 }
 function histHtml(lista){
   const dirs=new Set(lista.map(h=>h.dir)),filhos={};
@@ -227,12 +232,12 @@ function popEditarTitulo(dir){
 }
 const viewerHtml=`<div class="card rt-viewer" style="display:none"></div>`;
 function mostraViewer(){
-  const v=$(".pag.ativo .rt-viewer");if(!v||!R.ver)return;
-  v.style.display="block";
+  if(!R.ver)return;
   const hh=R.e.historico.find(x=>x.dir===R.ver.dir)||{files:[]};
-  v.innerHTML=`<div class="rt-topo"><div style="flex:1">${[["roteiro.txt","Roteiro"],["ctas.md","CTAs de venda"],["descricao.md","Descrição"],["pesquisa.md","Pesquisa e fontes"],["capitulos.md","Por capítulo"],["plano.json","Plano"],["adaptacao.json","Adaptação"]].filter(([f])=>hh.files.includes(f)||f==="roteiro.txt").map(([f,l])=>`<button class="bt pq" ${f===R.ver.f?'style="border-color:var(--gold)"':""} data-rt="ver" data-dir="${R.ver.dir}" data-f="${f}">${l}</button>`).join(" ")}</div>
-   <a class="bt pq" href="/rot/arq/${R.ver.dir}/${R.ver.f}?baixar=1" download>⬇ Baixar ${esc(R.ver.f)}</a> <button class="bt pq" data-rt="copiar">Copiar</button></div><div class="rt-pre"></div>`;
-  v.querySelector(".rt-pre").textContent=R.ver.texto;v.scrollIntoView({behavior:"smooth",block:"nearest"});
+  const m=popup(esc(hh.title||"Roteiro"),`<div class="rt-topo"><div style="flex:1">${[["roteiro.txt","Roteiro"],["ctas.md","CTAs de venda"],["descricao.md","Descrição"],["pesquisa.md","Pesquisa e fontes"],["capitulos.md","Por capítulo"],["plano.json","Plano"],["adaptacao.json","Adaptação"]].filter(([f])=>hh.files.includes(f)||f==="roteiro.txt").map(([f,l])=>`<button class="bt pq" ${f===R.ver.f?'style="border-color:var(--gold)"':""} data-rt="ver" data-dir="${R.ver.dir}" data-f="${f}">${l}</button>`).join(" ")}</div>
+   <a class="bt pq" href="/rot/arq/${R.ver.dir}/${R.ver.f}?baixar=1" download>⬇ Baixar ${esc(R.ver.f)}</a> <button class="bt pq" data-rt="copiar">Copiar</button></div><div class="rt-pre"></div>`);
+  const v=m.querySelector(".rt-modal-box");v.classList.add("rt-largo");
+  v.querySelector(".rt-pre").textContent=R.ver.texto;
 }
 
 /* ── tela: canais ── */
@@ -249,7 +254,7 @@ function optSel(sel,vals,labels){return vals.map((v,i)=>`<option value="${esc(v)
 
 function desenha(){
   const m=$("#rt-canais");
-  if(R.view==="home"){m.innerHTML=`<p class="dica" style="margin:0 0 16px">Cada canal é um projeto: guarda o idioma, o público, as referências, o estilo de edição e todos os roteiros gerados. Abra um canal para gerar roteiros e mandá-los direto para a produção.</p><div class="rt-grid" id="rt-home"></div>`}
+  if(R.view==="home"){m.innerHTML=`<div class="rt-grid" id="rt-home"></div>`}
   else if(R.view==="novo"){
     const sug=R.e.estilos.find(s=>false);
     m.innerHTML=`<button class="bt pq" data-rt="home" style="margin-bottom:16px">← Canais</button>
@@ -391,9 +396,7 @@ function dinamico(){
   if(home&&R.view==="home"){
     home.innerHTML=e.canais.map(c=>{
       const run=e.jobs.filter(j=>j.canal===c.id&&j.status==="rodando").length,n=e.historico.filter(h=>h.profile===c.id).length,est=nomeEstilo(c.estilo);
-      return `<div class="rt-ch" data-rt="abrir" data-id="${c.id}"><h3>${esc(c.name)}</h3><small>${esc(c.language)} · ${esc(c.audience||"")}</small>
-       <small style="margin-top:12px">${(c.blueprints||[]).length} referência(s) · ${n} roteiro(s) pronto(s)</small>
-       <small class="${est?"":"rt-sem"}">${est?"estilo: "+esc(est):"⚠ sem estilo de edição"}</small>${run?`<div class="rodando">● ${run} em andamento</div>`:""}</div>`}).join("")+`<div class="rt-ch rt-novo" data-rt="novo">+ Novo canal</div>`;
+      return `<div class="rt-ch rt-so" data-rt="abrir" data-id="${c.id}" title="${n} roteiro(s) · ${est?"estilo: "+esc(est):"sem estilo de edição"}"><h3>${esc(c.name)}</h3>${est?"":'<small class="rt-sem">⚠ sem estilo</small>'}${run?`<div class="rodando">● ${run} em andamento</div>`:""}</div>`}).join("")+`<div class="rt-ch rt-novo" data-rt="novo">+ Novo canal</div>`;
   }
   if(R.view==="canal"||pagAtual()==="roteiros/andamento"){
     const c=R.view==="canal"?canal():null,f=x=>!c||x===c.id;
@@ -585,7 +588,7 @@ document.addEventListener("click",async ev=>{
   if(a==="claude-resp"){const r=await API("/api/rot/claude",{id:d.j,escolha:d.e});if(r.erro)return toast(r.erro);
     toast(d.e==="tentar"?"Tentando de novo com as outras IAs…":d.e==="claude"?"Seguindo com o Claude neste roteiro":"Roteiro cancelado");return poll()}
   if(a==="continuar-parado"){const jid=d.j,n=+(($("#rt_pn_"+jid)||{}).value||0);const r=await API("/api/rot/continuar-parado",{id:jid,n});if(r.erro)return toast(r.erro);toast("Continuando com: "+r.titulo);return poll()}
-  if(a==="conferir"){const r=await API("/api/rot/conferir",{dir:d.dir});if(r.erro)return toast(r.erro);toast("Conferindo os dados desse roteiro…");return poll()}
+  if(a==="conferir"){fechaPopup();const r=await API("/api/rot/conferir",{dir:d.dir});if(r.erro)return toast(r.erro);toast("Conferindo os dados desse roteiro…");return poll()}
   if(a==="tentar"){await API("/api/rot/tentar",{canal:R.cur});toast("Tentando de novo…");return poll()}
   if(a==="apagar-canal"){if(confirm(`Apagar o canal "${canal().name}" e as referências dele? Os roteiros já gerados continuam salvos.`)){await API("/api/rot/canal/apagar",{id:R.cur});R.view="home";await poll();desenha()}return}
   if(a==="gerar"){
@@ -598,6 +601,7 @@ document.addEventListener("click",async ev=>{
   }
   if(a==="ver"){const t=await fetch(`/rot/arq/${d.dir}/${d.f}`).then(r=>r.ok?r.text():"(arquivo não encontrado)");R.ver={dir:d.dir,f:d.f,texto:t};return mostraViewer()}
   if(a==="pop-fecha")return fechaPopup();
+  if(a==="info")return popInfo(d.dir);
   if(a==="adaptar-abre")return popAdaptar(d.dir);
   if(a==="adaptar"){
     const destinos=[...$$(".rt_ad_i:checked")].map(i=>({idioma:i.value}));
@@ -659,4 +663,18 @@ document.addEventListener("change",ev=>{
     $("#rt_hist_todos").checked=all;
   }
 });
+})();
+
+/* 16/dez: opções de marcar mostram só o nome; a explicação abre no ⓘ */
+(function(){
+  function enxuga(){
+    document.querySelectorAll(".rt-chk > span > .rt-sub").forEach(sub=>{
+      const t=sub.textContent.trim();if(sub.dataset.ex||!t.startsWith("("))return;
+      sub.dataset.ex="1";sub.textContent=t.replace(/^\(|\)$/g,"");sub.classList.add("rt-ex");
+      const b=document.createElement("button");b.type="button";b.className="rt-inf";b.textContent="i";b.title="O que essa opção faz";b.setAttribute("aria-expanded","false");
+      b.onclick=e=>{e.preventDefault();e.stopPropagation();b.setAttribute("aria-expanded",sub.classList.toggle("aberta"))};
+      sub.before(b);
+    });
+  }
+  new MutationObserver(enxuga).observe(document.body,{childList:true,subtree:true});enxuga();
 })();
