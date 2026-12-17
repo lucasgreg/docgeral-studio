@@ -2115,7 +2115,7 @@ function projetosRender(){
   const dia=PROJ_ABA; PROJ_ABA="hoje"; const nDia=projetosVisiveis().length; PROJ_ABA=dia;
   $("#proj-abas").innerHTML=aba("hoje","Vídeos do dia",nDia)+aba("todos","Todos",T.length);
   $("#proj-lista").innerHTML = L.length ? L.map(p=>{
-    const bt = p.estado==="pronto" ? `<button class="bt pq" data-p="abrir">Abrir</button>`
+    const bt = p.estado==="pronto" ? `<button class="bt pq" data-p="abrir">Abrir</button>${p.roteiro_dir?`<button class="bt pq" data-p="roteiro" title="Roteiro, descrição, pesquisa e fontes deste vídeo">Roteiro</button>`:""}`
              : p.estado==="parado" ? `<button class="bt pq" data-p="continuar">Continuar</button>` : `<button class="bt pq" data-p="ver">Ver</button>`;
     return `<div class="chk proj" data-proj="${p.id}"><input type="checkbox" class="cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
       <span class="ic${p.estado==="pronto"?"":" falta"}"></span><div class="t">${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
@@ -2325,7 +2325,7 @@ async function atualizaVideos(){
     estilo:v.estilo||"—", estado: v.estado==="esperando" ? "rodando" : v.estado, esperando: v.estado==="esperando",
     etapa: v.etapa||"", pct: v.pct||0, min: relogio(v.segundos), quando: v.quando, motivo: v.motivo||"", pos: v.pos||0, det:""})));
   PRONTOS.splice(0, PRONTOS.length, ...vs.filter(v=>v.estado==="pronto").map(v=>({id:v.id, nome:v.nome, quando:v.quando, lang:v.lang,
-    min: String(v.duracao||"?").replace(".",","), feito: v.feito_em||"", entregue: v.entregue||"", gb: v.gb||0})));
+    min: String(v.duracao||"?").replace(".",","), feito: v.feito_em||"", entregue: v.entregue||"", gb: v.gb||0, roteiro_dir: v.roteiro_dir||""})));
   if(!JOBS.some(j=>j.id===JOB_VER)) JOB_VER = (JOBS[0]||{}).id;
   andamentoRender(); prontoRender(); }
 const _andamentoRender0 = andamentoRender;
@@ -2390,6 +2390,8 @@ $("#proj-lista").onclick = e=>{ const linha=e.target.closest("[data-proj]"); if(
   else if(b.dataset.p==="ver"){ JOB_VER=id; vai("estudio","andamento"); }
   else if(b.dataset.p==="continuar"){ continuar([id]); JOB_VER=id; vai("estudio","andamento"); }
   else if(b.dataset.p==="limpar") limpaProjeto(id);
+  else if(b.dataset.p==="roteiro"){ const p=projetosLista().find(x=>x.id===id)||{};
+    if(window.rtVerRoteiro) window.rtVerRoteiro(p.roteiro_dir).then(ok=>{ if(!ok) toast("O roteiro deste vídeo não está mais em Roteiros."); }); }
   else API("/api/abrir-pasta", {slug:id, output:true}); };
 $("#proj-pasta").textContent = "Abrir a pasta output"; $("#proj-pasta").onclick = ()=>API("/api/abrir-pasta", {output:true});
 $("#pill-parar").onclick = e=>{ e.stopPropagation(); const r=JOBS.find(j=>j.estado==="rodando" && !j.esperando) || JOBS.find(j=>j.estado==="rodando"); if(r) parar([r.id]); };

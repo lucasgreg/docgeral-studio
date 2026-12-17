@@ -1037,7 +1037,8 @@ def videos():
         pe = le_json(f, {})
         d = {"id": slug, "tipo": "projeto", "nome": pe.get("nome") or slug, "lang": pe.get("lang") or "",
              "estilo": pe.get("estilo_nome") or "", "quando": time.strftime("%d/%m %H:%M", time.localtime(pe.get("inicio") or 0)),
-             "etapa": "", "pct": 0, "entregue": pe.get("entregue") or ""}
+             "etapa": "", "pct": 0, "entregue": pe.get("entregue") or "",
+             "roteiro_dir": pe.get("roteiro_dir") or ""}
         if slug in at:
             pr = progresso(slug)
             d.update(estado="esperando" if pr["esperando"] else "rodando", etapa=pr["etapa"], pct=pr["pct"],

@@ -95,11 +95,11 @@ def _ia(texto, env, timeout):
 
 def detecta(texto, env=None, timeout=120):
     """(code, source). The AI first; the local detector when no engine answered; "pt" when neither is sure."""
+    cod = local(texto)                                  # 16/dez: the local detector first (instant, sure); the AI only when it is not
+    if cod:
+        return cod, "local"
     if env is not None:
         cod = _ia(texto, env, timeout)
         if cod:
             return cod, "ia"
-    cod = local(texto)
-    if cod:
-        return cod, "local"
     return "pt", "padrao"

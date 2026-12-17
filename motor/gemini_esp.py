@@ -751,7 +751,7 @@ def _chama(partes, effort, timeout, tag, n_img=0, imagem=False, valida=None,
 def ask_text(prompt, effort="medium", timeout=300, tag="text"):
     """Mesma assinatura de `vision.ask_text`."""
     try:
-        t, _i, _m = _chama([{"text": prompt}], effort, min(timeout, int(os.environ.get("DG_GEMINI_TIMEOUT", "60"))), tag or "text",
+        t, _i, _m = _chama([{"text": prompt}], effort, min(timeout, int(os.environ.get("DG_GEMINI_TIMEOUT_TEXTO", "25"))), tag or "text",
                            papel="texto")
         return t
     except CotaGemini as e:

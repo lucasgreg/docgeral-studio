@@ -247,6 +247,15 @@ function mostraViewer(){
   v.querySelector(".rt-pre").textContent=R.ver.texto;
 }
 
+/* 16/dez: Projetos › Roteiro abre o mesmo popup do botão Ver (roteiro, descrição, pesquisa...) */
+window.rtVerRoteiro=async function(dir){
+  if(!dir)return false;
+  if(!R.e.historico.some(x=>x.dir===dir))await poll();
+  if(!R.e.historico.some(x=>x.dir===dir))return false;
+  const t=await fetch(`/rot/arq/${dir}/roteiro.txt`).then(r=>r.ok?r.text():"(arquivo não encontrado)");
+  R.ver={dir,f:"roteiro.txt",texto:t};mostraViewer();return true;
+};
+
 /* ── tela: canais ── */
 function refsAdd(id){
   return `<div class="linha" style="flex-wrap:wrap"><label class="bt pq" style="cursor:pointer">📎 Escolher arquivos (.txt / .md)<input type="file" data-rt-file multiple accept=".txt,.md,text/plain" style="display:none"></label><span class="dica" style="margin:0">ou cole o texto abaixo</span></div>
