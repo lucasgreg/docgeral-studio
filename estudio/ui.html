@@ -772,6 +772,7 @@ b,strong{font-weight:600}
   <section class="pag" data-pag="estudio/projetos">
     <div class="card">
       <div class="passo"><b>·</b><h2>Seus vídeos</h2><div class="acoes"><span class="eyebrow" id="proj-resumo"></span><button class="bt pq" id="proj-pasta">Abrir pasta dos projetos</button></div></div>
+      <div class="rt-tabs rt-dias" id="proj-abas"></div>
       <div class="barra-massa">
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="cx" id="proj-todos"><span class="eyebrow">Marcados</span></label>
         <button class="bt pq" id="proj-excluir-lote">Excluir</button>
@@ -2103,17 +2104,25 @@ function projEstado(p){
   if(p.estado==="rodando") return `fazendo agora · ${et} ${p.pct}%`;
   if(p.estado==="fila") return `na fila · ${posFila(JOBS.find(j=>j.id===p.id))}º`;
   return `não terminou${et?` · parou em ${et}`:""}`; }
+// 16/dez: abas "Do dia" (começados hoje + os ainda em produção) e "Todos"; marcar e excluir só o que está à vista
+let PROJ_ABA="hoje";
+function projetosVisiveis(){ const L=projetosLista(); if(PROJ_ABA==="todos") return L;
+  const d=new Date(), hoje=String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0");
+  return L.filter(p=>p.estado!=="pronto" || String(p.quando||"").startsWith(hoje)); }
 function projetosRender(){
-  const L=projetosLista();
+  const T=projetosLista(), L=projetosVisiveis();
+  const aba=(k,t,n)=>`<button type="button" class="${PROJ_ABA===k?"ativo":""}" data-dia="${k}">${t} (${n})</button>`;
+  const dia=PROJ_ABA; PROJ_ABA="hoje"; const nDia=projetosVisiveis().length; PROJ_ABA=dia;
+  $("#proj-abas").innerHTML=aba("hoje","Vídeos do dia",nDia)+aba("todos","Todos",T.length);
   $("#proj-lista").innerHTML = L.length ? L.map(p=>{
     const bt = p.estado==="pronto" ? `<button class="bt pq" data-p="abrir">Abrir</button>`
              : p.estado==="parado" ? `<button class="bt pq" data-p="continuar">Continuar</button>` : `<button class="bt pq" data-p="ver">Ver</button>`;
     return `<div class="chk proj" data-proj="${p.id}"><input type="checkbox" class="cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
       <span class="ic${p.estado==="pronto"?"":" falta"}"></span><div class="t">${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
       <div class="acoes-v">${bt}${p.estado==="pronto"&&p.gb>=0.1?`<button class="bt pq" data-p="limpar" title="Apaga os arquivos de trabalho e mantém o vídeo entregue">Limpar · ${String(p.gb).replace(".",",")} GB</button>`:""}<button class="bt pq" data-p="excluir">Excluir</button></div></div>`; }).join("")
-    : `<div class="vazio">Nenhum vídeo ainda. Comece em Novo vídeo ou Em massa.</div>`;
-  const n=k=>L.filter(p=>p.estado===k).length;
-  $("#proj-resumo").textContent=`${n("pronto")} prontos · ${L.length-n("pronto")} em produção`;
+    : `<div class="vazio">${T.length?"Nenhum vídeo de hoje ainda. Os anteriores estão na aba Todos.":"Nenhum vídeo ainda. Comece em Novo vídeo ou Em massa."}</div>`;
+  const n=k=>T.filter(p=>p.estado===k).length;
+  $("#proj-resumo").textContent=`${n("pronto")} prontos · ${T.length-n("pronto")} em produção`;
   $("#proj-todos").checked = L.length>0 && L.every(p=>PROJ_MARC.has(p.id)); }
 function pedeExcluirProj(ids){
   const L=projetosLista().filter(p=>ids.includes(p.id)); if(!L.length){ toast("marque um vídeo primeiro"); return; }
@@ -2133,7 +2142,8 @@ $("#proj-lista").onclick=e=>{ const linha=e.target.closest("[data-proj]"); if(!l
   else if(b.dataset.p==="ver"){ JOB_VER=id; vai("estudio","andamento"); }
   else if(b.dataset.p==="continuar"){ continuar([id]); JOB_VER=id; vai("estudio","andamento"); }
   else toast(`Prévia: abre output/${p.nome}/${p.nome}.mp4`); };
-$("#proj-todos").onchange=e=>{ projetosLista().forEach(p=>e.target.checked?PROJ_MARC.add(p.id):PROJ_MARC.delete(p.id)); projetosRender(); };
+$("#proj-abas").onclick=e=>{ const b=e.target.closest("[data-dia]"); if(!b) return; PROJ_ABA=b.dataset.dia; PROJ_MARC.clear(); projetosRender(); };
+$("#proj-todos").onchange=e=>{ projetosVisiveis().forEach(p=>e.target.checked?PROJ_MARC.add(p.id):PROJ_MARC.delete(p.id)); projetosRender(); };
 $("#proj-excluir-lote").onclick=()=>{ const ids=[...PROJ_MARC]; if(!ids.length){ toast("marque um ou mais vídeos na lista"); return; } pedeExcluirProj(ids); };
 window.projetosPronto=true; projetosRender();
 

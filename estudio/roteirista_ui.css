@@ -12,6 +12,7 @@
 .rt-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:14px 0 22px;flex-wrap:wrap}
 .rt-tabs button{background:none;border:0;color:var(--tx3);font-family:var(--ui);font-size:12px;letter-spacing:.05em;text-transform:uppercase;padding:12px 14px;cursor:pointer;border-bottom:2px solid transparent;font-weight:600}
 .rt-tabs button.ativo{color:var(--tx);border-bottom-color:var(--gold)}
+.rt-tabs.rt-dias{margin:0 0 10px}
 .rt-job{display:flex;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .rt-job:first-child{border-top:0;padding-top:0}
 .rt-job .t{flex:1;min-width:240px}

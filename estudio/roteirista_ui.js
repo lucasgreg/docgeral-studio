@@ -136,6 +136,13 @@ function histHtml(lista){
     const fs=(filhos[h.dir]||[]).sort((x,y)=>(x.idioma||"").localeCompare(y.idioma||""));
     return prontoHtml(h)+(fs.length?`<details class="rt-filhos"><summary>🌍 ${fs.length} adaptaç${fs.length>1?"ões":"ão"} · ${fs.map(x=>esc((x.lang_iso||"").toUpperCase()||x.idioma)).join(" · ")}</summary>${fs.map(prontoHtml).join("")}</details>`:"")}).join("")
 }
+/* 16/dez: abas "Do dia" e "Todos", para achar o que acabou de ser gerado */
+function prontosHtml(lista){
+  const hoje=new Date().toDateString(),dia=lista.filter(h=>new Date(h.created*1000).toDateString()===hoje),aba=R.dia||"hoje";
+  const bt=(k,t,n)=>`<button class="${aba===k?"ativo":""}" data-rt="dia" data-dia="${k}">${t} (${n})</button>`;
+  return `<div class="rt-tabs rt-dias">${bt("hoje","Roteiros do dia",dia.length)}${bt("todos","Todos",lista.length)}</div>`+
+    (histHtml(aba==="hoje"?dia:lista)||`<span class="rt-sub">${aba==="hoje"?"Nenhum roteiro gerado hoje ainda. Os anteriores estão na aba Todos.":"Nenhum roteiro gerado ainda."}</span>`);
+}
 /* popup simples (organização): fecha no X, fora do quadro ou Esc */
 function popup(titulo,corpo){
   fechaPopup();const m=document.createElement("div");m.className="rt-modal";m.id="rt-modal";
@@ -410,7 +417,7 @@ function dinamico(){
       pn.innerHTML=h}
     const gb=$("#rt-genbtn");if(gb)gb.disabled=prep.length>0;
     const jb=$("#rt-jobs");if(jb)setH(jb,e.jobs.filter(j=>j.tipo==="roteiro"&&f(j.canal)).map(jobHtml).join("")||'<span class="rt-sub">Nada rodando.</span>');
-    const hb=$("#rt-hist");if(hb)setH(hb,histHtml(e.historico.filter(h=>f(h.profile)))||'<span class="rt-sub">Nenhum roteiro gerado ainda.</span>');
+    const hb=$("#rt-hist");if(hb)setH(hb,prontosHtml(e.historico.filter(h=>f(h.profile))));
     if(c&&R.tab==="ref"){
       const mb=$("#rt-mestre");if(mb)setH(mb,c.master_blueprint?`<div class="rt-sub">Construída a partir de ${c.master_blueprint.n_refs} referência(s).</div><details><summary>Ver estrutura mestre</summary>${bpHtml(c.master_blueprint)}</details>`:'<span class="rt-sub">Ainda sem referências. Adicione abaixo.</span>');
       const rb=$("#rt-refs");if(rb&&!rb.contains(document.activeElement))setH(rb,(c.pendentes||[]).map(r=>`<div class="rt-job"><div class="t"><b>${esc(r.nome)}</b> <span class="rt-etapa">guardada · aguardando IA</span><div class="rt-sub">${r.palavras} palavras · o texto está salvo; será analisado sozinho assim que alguma IA responder.${r.erro?` Último aviso: ${esc(r.erro.slice(0,120))}`:""}</div></div><button class="bt pq" data-rt="rm-ref" data-id="${r.id}">Remover</button></div>`).join("")+e.referencias.filter(b=>(c.blueprints||[]).includes(b.id)).map(b=>`<div class="rt-job"><div class="t"><b>${esc(b.name)}</b> ${b.motor?`<span class="rt-sub">· analisada pelo ${esc((e.nomes_ia||{})[b.motor]||b.motor)}${(b.motor_rank||3)<(e.alvo_rank||3)?" (provisória: será refeita pelo "+esc(e.alvo)+" quando ele voltar)":""}</span>`:""}<div class="rt-sub">${esc(b.language||"")} · ${b.ref_words} palavras · hook: ${esc((b.hook||{}).type||"")}</div><details><summary>Ver estrutura desta referência</summary>${bpHtml(b)}</details></div><button class="bt pq" data-rt="rm-ref" data-id="${b.id}">Remover</button></div>`).join("")||'<span class="rt-sub">Nenhuma referência.</span>');
@@ -444,6 +451,10 @@ document.addEventListener("click",async ev=>{
   if(a==="home"){R.view="home";R.fila=[];return desenha()}
   if(a==="abrir"){R.view="canal";R.cur=d.id;R.tab="rot";R.ver=null;R.fila=[];return desenha()}
   if(a==="tab"){R.tab=d.t;R.fila=[];return desenha()}
+  if(a==="dia"){
+    R.dia=d.dia;const t=$("#rt_hist_todos");if(t){t.checked=false;$("#rt_hist_apagar_sel").disabled=true}
+    $$(".rt_hist_sel").forEach(x=>{x.checked=false});return dinamico();
+  }
   if(a==="hist-todos"){
     const cb=b;$$(".rt_hist_sel").forEach(x=>{x.checked=cb.checked;});
     $("#rt_hist_apagar_sel").disabled=!cb.checked;
