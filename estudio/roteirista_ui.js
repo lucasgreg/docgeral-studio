@@ -101,10 +101,12 @@ function jobHtml(j){
     const pr=j.parado;let bt="";
     if(pr&&pr.pode){const m=(pr.nomes||[]).length;
       bt=`<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="rt-sub">Seguir com</span><input type="number" min="2" max="${m}" value="${m}" id="rt_pn_${j.id}" style="width:70px"><span class="rt-sub">${esc(pr.item||"itens")} (o que já foi verificado: ${esc((pr.nomes||[]).join(", "))})</span><button class="bt pq" data-rt="continuar-parado" data-j="${j.id}">Ajustar o título e continuar</button></div>`}
+    bt+=`<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${j.refazer?`<button class="bt pq" data-rt="ajustar-abre" data-j="${j.id}">✏️ Ajustar e tentar de novo</button>`:""}<button class="bt pq" data-rt="job-tirar" data-j="${j.id}">✕ Tirar da lista</button></div>`;
     return `<div class="rt-job">${t}<div class="rt-err">${esc(j.erro)}</div>${bt}</div></div>`}
   if(j.pede_claude)return `<div class="rt-job">${t}<div class="rt-warn">⏸ pausado na ${esc(j.pede_claude.etapa)}: as outras IAs não responderam. Escolha:</div>${botoesClaude(j)}</div></div>`;
+  const canc=j.tipo==="roteiro"?`<button class="bt pq" data-rt="job-cancelar" data-j="${j.id}" title="Parar este roteiro">✕ Cancelar</button>`:"";
   return `<div class="rt-job">${t}<div class="rt-sub">${esc(j.ultima)}</div>${etapasHtml(j.etapas,agora())}<div class="rt-bar"><i></i></div></div>
-   <span class="rt-tm" data-s="${j.inicio||j.criado}"></span><span class="rt-etapa">${esc(j.etapa)}</span></div>`;
+   <span class="rt-tm" data-s="${j.inicio||j.criado}"></span><span class="rt-etapa">${esc(j.etapa)}</span>${canc}</div>`;
 }
 function seloDados(h){
   const d=h.dados;if(!d)return"";
@@ -607,6 +609,17 @@ document.addEventListener("click",async ev=>{
   if(a==="voz-canal"){return popVozCanal()}
   if(a==="claude-resp"){const r=await API("/api/rot/claude",{id:d.j,escolha:d.e});if(r.erro)return toast(r.erro);
     toast(d.e==="tentar"?"Tentando de novo com as outras IAs…":d.e==="claude"?"Seguindo com o Claude neste roteiro":"Roteiro cancelado");return poll()}
+  if(a==="job-cancelar"){if(confirm("Cancelar este roteiro? O que já foi feito dele é perdido.")){await API("/api/rot/job/apagar",{id:d.j});toast("Roteiro cancelado");return poll()}return}
+  if(a==="job-tirar"){await API("/api/rot/job/apagar",{id:d.j});return poll()}
+  if(a==="ajustar-abre"){const j=(R.e.jobs||[]).find(x=>x.id===d.j),f=j&&j.refazer;if(!f)return toast("Esse trabalho não está mais na lista.");
+    popup("Ajustar e tentar de novo",`<div class="rt-err" style="margin-bottom:12px">${esc(j.erro)}</div>
+      <label class="rt-sub">Título</label><input id="rt_aj_t" style="width:100%" value="${esc(f.sugerido||f.titulo)}">${f.sugerido?`<div class="rt-sub">Preenchido com a sugestão. Original: ${esc(f.titulo)}</div>`:""}
+      <label class="rt-sub" style="display:block;margin-top:10px">Instruções para este roteiro (opcional)</label><textarea id="rt_aj_x" rows="4" style="width:100%">${esc(f.extra||"")}</textarea>
+      ${f.promessa?`<label style="display:flex;gap:8px;margin-top:10px"><input type="checkbox" id="rt_aj_l"> Gerar mesmo assim com o meu título</label>`:""}
+      <div class="rt-ctrl" style="margin-top:14px"><button class="rt-ouro" data-rt="ajustar-vai" data-j="${j.id}">Tentar de novo</button></div>`);
+    const c=$("#rt_aj_l");if(c)c.onchange=()=>{if(c.checked)$("#rt_aj_t").value=f.titulo};return}
+  if(a==="ajustar-vai"){const r=await API("/api/rot/refazer",{id:d.j,titulo:val("rt_aj_t"),extra:val("rt_aj_x"),livre:!!($("#rt_aj_l")&&$("#rt_aj_l").checked)});
+    if(r.erro)return toast(r.erro);fechaPopup();toast("Tentando de novo…");return poll()}
   if(a==="continuar-parado"){const jid=d.j,n=+(($("#rt_pn_"+jid)||{}).value||0);const r=await API("/api/rot/continuar-parado",{id:jid,n});if(r.erro)return toast(r.erro);toast("Continuando com: "+r.titulo);return poll()}
   if(a==="conferir"){fechaPopup();const r=await API("/api/rot/conferir",{dir:d.dir});if(r.erro)return toast(r.erro);toast("Conferindo os dados desse roteiro…");return poll()}
   if(a==="tentar"){await API("/api/rot/tentar",{canal:R.cur});toast("Tentando de novo…");return poll()}

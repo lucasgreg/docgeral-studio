@@ -158,9 +158,13 @@ def _nova(tipo, titulo, fn, canal_id=None):
         log("etapa: " + s)
 
     def corre():
+        if job.get("_cancelado"):
+            return
         job["status"], job["inicio"] = "rodando", time.time()
         try:
             res = fn(job, log, etapa)
+            if job.get("_cancelado"):
+                raise M.RoteiroCancelado()
             job["fim"] = time.time()
             if tipo == "roteiro" and res.get("dir"):
                 ts = [e[1] for e in job["etapas"]] + [job["fim"]]
@@ -184,6 +188,9 @@ def _nova(tipo, titulo, fn, canal_id=None):
             else:
                 job["resultado"] = res
             job["status"], job["etapa"] = "pronto", "pronto"
+        except M.RoteiroCancelado:
+            job["status"], job["erro"] = "erro", "cancelado"
+            log("cancelado pelo aluno")
         except Exception as e:  # noqa: BLE001
             job["status"], job["erro"] = "erro", str(e)[:400]
             if getattr(e, "dados", None):
@@ -229,10 +236,41 @@ def _resumo(j):
     pr = j.get("parado")
     return {k: j.get(k) for k in ("id", "tipo", "titulo", "canal", "status", "etapa", "etapas", "criado", "inicio", "fim", "erro", "resultado", "lote", "ordem", "lote_n")} | \
            {"ultima": (j["log"][-1] if j["log"] else ""), "pede_claude": j.get("pede_claude"),
+            "refazer": _refazer_info(j, pr),
             "parado": ({k: pr.get(k) for k in ("tipo", "n_titulo", "achados", "item", "nomes", "fracos")} | {"pode": jid_pode(j)}) if pr else None}
 
 
 RELANCA = {}                                           # id do trabalho -> argumentos do M.generate (para continuar um roteiro parado)
+
+
+def _refazer_info(j, pr):
+    rl = RELANCA.get(j.get("id"))
+    if j.get("status") != "erro" or not rl:
+        return None
+    return {"titulo": j.get("titulo"), "extra": rl["args"].get("extra", ""), "promessa": (pr or {}).get("tipo") == "promessa",
+            "sugerido": (pr or {}).get("titulo_sugerido", "")}
+
+
+def refazer(d):
+    """18/dez: tenta de novo um roteiro que falhou, com titulo/notas ajustados. 'livre' = segue mesmo com o titulo reprovado."""
+    jid = d.get("id")
+    j, rl = JOBS.get(jid), RELANCA.get(jid)
+    if not j or not rl or j.get("status") != "erro":
+        return {"erro": "este trabalho não pode ser refeito daqui (o estúdio reiniciou?): gere de novo."}
+    titulo = str(d.get("titulo") or "").strip()
+    if not titulo:
+        return {"erro": "o título está vazio."}
+    args = dict(rl["args"], extra=str(d.get("extra") or "").strip(), promessa_livre=bool(d.get("livre")))
+    cfg = M.load_config()
+
+    def fn(job, log, etapa):
+        return M.generate(dict(args, title=titulo, log=log, stage=etapa), _cj(cfg, job))
+    jn = _nova("roteiro", titulo, fn, rl["canal"])
+    jn["auto_enviar"] = rl.get("auto", False)
+    jn["lote"], jn["ordem"], jn["lote_n"] = j.get("lote"), j.get("ordem"), j.get("lote_n")
+    RELANCA[jn["id"]] = dict(rl, args=args, titulo=titulo)
+    apaga_job(jid)
+    return {"ok": True, "id": jn["id"]}
 
 
 def jid_pode(j):
@@ -283,6 +321,10 @@ def apaga_job(jid):
     with _L:
         if jid in JOBS:
             JOBS[jid]["_apagado"] = True             # 7/dez: se estava pausado esperando a escolha do Claude, a espera acaba
+            if JOBS[jid]["status"] in ("fila", "rodando"):      # 18/dez: Cancelar para de verdade
+                JOBS[jid]["_cancelado"] = True
+                for p in list(JOBS[jid].get("_procs") or ()):
+                    M.encerra_cli(p)
             del JOBS[jid]
             M.acorda_perguntas()
             return {"ok": True}
@@ -997,6 +1039,8 @@ def handle(metodo, caminho, q, corpo):
         return responde_claude(d)
     if a == "continuar-parado":
         return continua_parado(d)
+    if a == "refazer":
+        return refazer(d)
     if a == "enviar":
         return enviar(d.get("dir"), bool(d.get("forcar")), d.get("voz"))
     if a == "roteiro/apagar":

@@ -497,6 +497,9 @@ pre.exemplo{background:var(--log);border:1px solid var(--line);border-radius:10p
 /* Projetos: marcar, ação e Excluir em cada vídeo · confirmação com a opção do MP4 entregue */
 .chk.proj{grid-template-columns:22px 22px 1fr auto}
 .chk.proj .t{min-width:0}
+#proj-lista .chk.proj:hover{background:var(--hover)}
+#proj-lista .chk.proj.postado .ic{width:18px;height:18px;margin:0;background:none;border:0;color:#2e9e4f;font-size:19px;font-weight:700;line-height:18px;text-align:center}
+#proj-lista .chk.proj{user-select:none;cursor:pointer;padding-left:12px;padding-right:10px;border-radius:10px}
 .conf-output{display:flex;align-items:flex-start;gap:10px;margin:2px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--el2);cursor:pointer;color:var(--tx2)}
 .conf-output small{display:block;color:var(--tx3);font-family:var(--mono);font-size:11.5px;margin-top:3px;word-break:break-all}
 @media(max-width:900px){.chk.proj{grid-template-columns:22px 22px 1fr}.chk.proj .acoes-v{grid-column:3/-1}}
@@ -2117,12 +2120,13 @@ function projetosRender(){
   $("#proj-lista").innerHTML = L.length ? L.map(p=>{
     const bt = p.estado==="pronto" ? `<button class="bt pq" data-p="abrir">Abrir</button>${p.roteiro_dir?`<button class="bt pq" data-p="roteiro" title="Roteiro, descrição, pesquisa e fontes deste vídeo">Roteiro</button>`:""}`
              : p.estado==="parado" ? `<button class="bt pq" data-p="continuar">Continuar</button>` : `<button class="bt pq" data-p="ver">Ver</button>`;
-    return `<div class="chk proj" data-proj="${p.id}"><input type="checkbox" class="cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
-      <span class="ic${p.estado==="pronto"?"":" falta"}"></span><div class="t">${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
+    return `<div class="chk proj${p.postado?" postado":""}" data-proj="${p.id}"><input type="checkbox" class="cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
+      <span class="ic${p.estado==="pronto"?"":" falta"}"${p.postado?' title="já subi"':""}>${p.postado?"✓":""}</span><div class="t">${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
       <div class="acoes-v">${bt}${p.estado==="pronto"&&p.gb>=0.1?`<button class="bt pq" data-p="limpar" title="Apaga os arquivos de trabalho e mantém o vídeo entregue">Limpar · ${String(p.gb).replace(".",",")} GB</button>`:""}<button class="bt pq" data-p="excluir">Excluir</button></div></div>`; }).join("")
     : `<div class="vazio">${T.length?"Nenhum vídeo de hoje ainda. Os anteriores estão na aba Todos.":"Nenhum vídeo ainda. Comece em Novo vídeo ou Em massa."}</div>`;
   const n=k=>T.filter(p=>p.estado===k).length;
-  $("#proj-resumo").textContent=`${n("pronto")} prontos · ${T.length-n("pronto")} em produção`;
+  const falta=L.filter(p=>p.estado==="pronto"&&!p.postado).length;
+  $("#proj-resumo").textContent=`${n("pronto")} prontos · ${T.length-n("pronto")} em produção · falta subir ${falta}${PROJ_ABA==="hoje"?" de hoje":""}`;
   $("#proj-todos").checked = L.length>0 && L.every(p=>PROJ_MARC.has(p.id)); }
 function pedeExcluirProj(ids){
   const L=projetosLista().filter(p=>ids.includes(p.id)); if(!L.length){ toast("marque um vídeo primeiro"); return; }
@@ -2325,7 +2329,7 @@ async function atualizaVideos(){
     estilo:v.estilo||"—", estado: v.estado==="esperando" ? "rodando" : v.estado, esperando: v.estado==="esperando",
     etapa: v.etapa||"", pct: v.pct||0, min: relogio(v.segundos), quando: v.quando, motivo: v.motivo||"", pos: v.pos||0, det:""})));
   PRONTOS.splice(0, PRONTOS.length, ...vs.filter(v=>v.estado==="pronto").map(v=>({id:v.id, nome:v.nome, quando:v.quando, lang:v.lang,
-    min: String(v.duracao||"?").replace(".",","), feito: v.feito_em||"", entregue: v.entregue||"", gb: v.gb||0, roteiro_dir: v.roteiro_dir||""})));
+    min: String(v.duracao||"?").replace(".",","), feito: v.feito_em||"", entregue: v.entregue||"", gb: v.gb||0, postado: v.postado||"", roteiro_dir: v.roteiro_dir||""})));
   if(!JOBS.some(j=>j.id===JOB_VER)) JOB_VER = (JOBS[0]||{}).id;
   andamentoRender(); prontoRender(); }
 const _andamentoRender0 = andamentoRender;
@@ -2385,7 +2389,7 @@ pedeExcluirProj = function(ids){
     rodando ? "O vídeo que está sendo feito agora para antes. " : ""); };
 $("#proj-lista").onclick = e=>{ const linha=e.target.closest("[data-proj]"); if(!linha) return; const id=linha.dataset.proj;
   const m=e.target.closest("[data-pmarca]"); if(m){ m.checked?PROJ_MARC.add(id):PROJ_MARC.delete(id); projetosRender(); return; }
-  const b=e.target.closest("[data-p]"); if(!b) return;
+  const b=e.target.closest("[data-p]"); if(!b){ const p=PRONTOS.find(x=>x.id===id); if(e.detail===1 && p && p.postado){ TIROU[id]=Date.now(); marcaPostado(id); } return; }
   if(b.dataset.p==="excluir") pedeExcluirProj([id]);
   else if(b.dataset.p==="ver"){ JOB_VER=id; vai("estudio","andamento"); }
   else if(b.dataset.p==="continuar"){ continuar([id]); JOB_VER=id; vai("estudio","andamento"); }
@@ -2393,6 +2397,13 @@ $("#proj-lista").onclick = e=>{ const linha=e.target.closest("[data-proj]"); if(
   else if(b.dataset.p==="roteiro"){ const p=projetosLista().find(x=>x.id===id)||{};
     if(window.rtVerRoteiro) window.rtVerRoteiro(p.roteiro_dir).then(ok=>{ if(!ok) toast("O roteiro deste vídeo não está mais em Roteiros."); }); }
   else API("/api/abrir-pasta", {slug:id, output:true}); };
+// 18/dez: "já subi" = 2 cliques na linha põem o ✓ verde; 1 clique tira (botões e quadradinho não contam)
+const TIROU={};
+function marcaPostado(id){ const p=PRONTOS.find(x=>x.id===id); if(!p) return; const sim=!p.postado;
+  API("/api/projeto/postado",{slug:id, sim}).then(r=>{ if(r.erro){ toast(r.erro==="não achei"?"Feche e abra o estúdio para salvar a marca.":"⚠ "+r.erro); return; }
+    p.postado=sim?"agora":""; projetosRender(); atualizaVideos(); }); }
+$("#proj-lista").ondblclick = e=>{ const linha=e.target.closest("[data-proj]"); if(!linha || e.target.closest("button,input,a")) return;
+  const id=linha.dataset.proj, p=PRONTOS.find(x=>x.id===id); if(p && !p.postado && Date.now()-(TIROU[id]||0)>800) marcaPostado(id); };
 $("#proj-pasta").textContent = "Abrir a pasta output"; $("#proj-pasta").onclick = ()=>API("/api/abrir-pasta", {output:true});
 $("#pill-parar").onclick = e=>{ e.stopPropagation(); const r=JOBS.find(j=>j.estado==="rodando" && !j.esperando) || JOBS.find(j=>j.estado==="rodando"); if(r) parar([r.id]); };
 

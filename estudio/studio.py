@@ -1010,6 +1010,17 @@ def progresso(slug=""):
             "video": f"/arquivo/{slug}/video" if fim else "", "duracao": round(duracao(video) / 60, 1) if fim else 0}
 
 
+def marca_postado(slug, sim):
+    """18/dez: o aluno marca os videos que ja subiu no YouTube. Mantem a data do arquivo: a lista e ordenada por ela."""
+    f = base.PROJETOS / (slug or "") / "pedido.json"
+    if not RX_SLUG.match(slug or "") or not f.exists():
+        return {"erro": "projeto não encontrado"}
+    antes = f.stat()
+    muda_pedido(slug, postado=time.strftime("%d/%m %H:%M") if sim else None)
+    os.utime(f, (antes.st_atime, antes.st_mtime))
+    return {"ok": True}
+
+
 def videos():
     """Every video for the Andamento and Projetos pages: the ones running, waiting, stopped and done."""
     at = ativos()
@@ -1038,7 +1049,7 @@ def videos():
         d = {"id": slug, "tipo": "projeto", "nome": pe.get("nome") or slug, "lang": pe.get("lang") or "",
              "estilo": pe.get("estilo_nome") or "", "quando": time.strftime("%d/%m %H:%M", time.localtime(pe.get("inicio") or 0)),
              "etapa": "", "pct": 0, "entregue": pe.get("entregue") or "",
-             "roteiro_dir": pe.get("roteiro_dir") or ""}
+             "roteiro_dir": pe.get("roteiro_dir") or "", "postado": pe.get("postado") or ""}
         if slug in at:
             pr = progresso(slug)
             d.update(estado="esperando" if pr["esperando"] else "rodando", etapa=pr["etapa"], pct=pr["pct"],
@@ -1599,6 +1610,8 @@ class H(BaseHTTPRequestHandler):
                 return self._manda(200, parar(d.get("ids") or ([d["slug"]] if d.get("slug") else None)))
             if u.path == "/api/excluir":
                 return self._manda(200, excluir(d.get("ids") or [], bool(d.get("output"))))
+            if u.path == "/api/projeto/postado":
+                return self._manda(200, marca_postado(d.get("slug") or "", bool(d.get("sim"))))
             if u.path == "/api/projeto/limpar":
                 return self._manda(200, limpar_projeto(d.get("slug") or ""))
             if u.path == "/api/biblioteca/limpar":

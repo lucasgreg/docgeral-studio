@@ -30,6 +30,8 @@ CASOS = [
      "28/nov: título de opinião/estilo"),
     ("Como a gente vivia em 1993: inflação, fichas de orelhão e salário mínimo", PT, False,
      "28/nov: nostalgia factual sem número errado"),
+    ("Mario Lemieux Turned Down $175 Million… This Is How He Lives Now", EN, False,
+     "18/dez: a oferta de $175 mi existiu (quem recuou foi o comprador): âncora, nunca falso"),
 ]
 
 

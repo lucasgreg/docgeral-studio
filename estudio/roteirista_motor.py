@@ -145,6 +145,44 @@ def _anota_claude(cfg, model, effort, chars, d):
         pass
 
 
+class RoteiroCancelado(BaseException):
+    """18/dez: o aluno apertou Cancelar. BaseException: nenhum "except Exception" do meio do caminho engole."""
+
+
+def confere_cancelado(cfg):
+    if ((cfg or {}).get("_job") or {}).get("_cancelado"):
+        raise RoteiroCancelado()
+
+
+def _roda_cli(cfg, cmd, input, cwd, timeout, env=None):
+    """Como subprocess.run, mas o Cancelar consegue encerrar o processo (so os que este trabalho abriu)."""
+    confere_cancelado(cfg)
+    job = (cfg or {}).get("_job")
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd, env=env, start_new_session=True)
+    if job is not None:
+        job.setdefault("_procs", set()).add(p)
+        if job.get("_cancelado"):
+            encerra_cli(p)
+    try:
+        out, err = p.communicate(input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        encerra_cli(p)
+        p.communicate()
+        raise
+    finally:
+        if job is not None:
+            job.get("_procs", set()).discard(p)
+    confere_cancelado(cfg)
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def encerra_cli(p):
+    try:
+        os.killpg(p.pid, 9) if hasattr(os, "killpg") else p.kill()
+    except Exception:  # noqa: BLE001 - ja terminou
+        pass
+
+
 def _call_claude_cli(model, system, prompt, effort, cfg, timeout=900, web=False):
     cwd = tempfile.mkdtemp(prefix="rot_")
     try:
@@ -156,10 +194,10 @@ def _call_claude_cli(model, system, prompt, effort, cfg, timeout=900, web=False)
             cmd += ["--effort", effort]
         if web:
             cmd += ["--allowedTools", "WebSearch", "WebFetch"]
-        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=cwd, timeout=timeout)
+        r = _roda_cli(cfg, cmd, prompt, cwd, timeout)
         if r.returncode != 0 and effort and "effort" in (r.stderr or "").lower():
             cmd = [c for i, c in enumerate(cmd) if c != "--effort" and cmd[i - 1] != "--effort"]
-            r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=cwd, timeout=timeout)
+            r = _roda_cli(cfg, cmd, prompt, cwd, timeout)
         try:
             d = json.loads(r.stdout)
         except Exception:
@@ -351,7 +389,7 @@ def _call_codex_cli(model, system, prompt, cfg, timeout=900, web=False):
         if model and model != "default":
             cmd += ["-m", model]
         cmd.append("-")
-        r = subprocess.run(cmd, input=full, capture_output=True, text=True, cwd=cwd, timeout=timeout, env=_codex_leve().env())
+        r = _roda_cli(cfg, cmd, full, cwd, timeout, env=_codex_leve().env())
         txt = open(out, encoding="utf-8").read().strip() if os.path.exists(out) else ""
         _anota_codex(cmd, r.stdout, web, len(full), bool(txt))
         if txt:
@@ -602,6 +640,7 @@ def call(role, system, prompt, cfg, kind=None, log=None, used=None, only=None):
                     last = last or RuntimeError("as outras IAs não responderam e o Claude não foi liberado")
                     continue
             for tent in range(4):
+                confere_cancelado(cfg)
                 try:
                     t_ia = time.time()
                     try:
@@ -3696,6 +3735,8 @@ Ate 4 buscas, 3 melhores paginas (portais, censo, relatorios, jornais). Depois d
    ("99% nao sabem", "quase ninguem conhece", "9 em 10 erram") tambem NUNCA e FALSO: responda ENTREGA
    (ex.: titulo "12 mil moradores de Sutherland" e a cidade tem ~2.600; os 12 mil sao do municipio inteiro, 29 mil km2 e 3 cidades).
  "SEM_BASE" = nenhuma fonte encontrada para sustentar a promessa.
+NEGOCIO QUE NAO SAIU ("turned down", "recusou", "disse nao a $X"): se existiu proposta ou acordo real por esse valor que nao se concretizou, NAO e FALSO,
+e ANCORA, mesmo que quem recuou tenha sido o outro lado (a narracao conta isso como revelacao).
 Julgue so o NUCLEO da promessa (o numero, o preco, a condicao). Nao seja pedante com palavras de apoio (nacionalidade, "homes" = moradias, "people" = moradores).
 Se a promessa tem NUMERO (quantidade, preco, distancia...), informe tambem os dois numeros puros: "numero_titulo" (o do titulo: 12k -> 12000,
 R300k -> 300000) e "numero_real" (o dado real do MESMO sujeito exato do titulo: a CIDADE citada, nao o municipio/pais em volta; PRECO = o anuncio MAIS BARATO do
@@ -3730,6 +3771,8 @@ JSON: {{"veredito": "ENTREGA|ANCORA|FALSO|SEM_BASE", "numero_titulo": 12000, "nu
             continue
         v = str(r.get("veredito") or "").upper().strip()
         v = _veredito_numerico(v, r, x.get("tipo"))                   # 1/dez: numero = conta fixa (3x ou mais fora = FALSO), nao opiniao da IA
+        if v == "FALSO" and _cifra_confere(c["trecho"], str(r.get("dado_real") or "")):
+            v = "ANCORA"                                       # 18/dez: "Turned Down $175 Million": o negocio existiu, quem recuou foi o outro
         fs = [f for f in (r.get("fatos") or []) if isinstance(f, dict) and f.get("claim") and f.get("url")]
         if v in ("ENTREGA", "ANCORA") and not fs:
             v = "SEM_BASE"                             # cumpre "de cabeca", sem fonte: nao vale
@@ -3756,6 +3799,14 @@ def _num(x):
         return float(str(x).replace(",", "").replace(" ", "")) if x not in (None, "", "null") else None
     except (TypeError, ValueError):
         return None
+
+
+def _cifra_confere(trecho, dado):
+    """O valor em dinheiro do titulo ($175, R$ 2) aparece no dado real: o numero existe, nunca e FALSO."""
+    for n in re.findall(r"(?:\$|€|£|\bR)\s?(\d+(?:[.,]\d+)?)", trecho or ""):
+        if re.search(r"(?<![\d.,])" + re.escape(n) + r"(?![\d]|[.,]\d)", dado or ""):
+            return True
+    return False
 
 
 def _veredito_numerico(v, r, tipo=None):
@@ -4187,8 +4238,12 @@ Regras: NÃO invente. Confiança 'alta' SÓ com URL+excerpt>50+fonte primária/i
         if contrato_fatos:
             facts = dedup_and_number_facts(facts + contrato_fatos)
     ajusta_contrato(title, contrato, bool(info_lista.get("perspectiva")))
+    if job.get("promessa_livre"):                      # 18/dez: o dono mandou gerar mesmo assim
+        for c in contrato:
+            if c.get("veredito") == "FALSO":
+                c["veredito"] = "PENDENTE"
     ruins_t = [c for c in contrato if c.get("veredito") == "FALSO"]
-    if ruins_t and not job.get("promessa_livre"):
+    if ruins_t:
         sug = titulo_sugerido(title, contrato)
         raise RoteiroParado("TÍTULO NÃO SE SUSTENTA (nada foi escrito). "
                             + (f"Sugestão de título: {sug} — " if sug else "Ajuste o trecho abaixo e gere de novo — ")
