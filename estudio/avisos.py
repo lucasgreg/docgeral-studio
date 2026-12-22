@@ -23,6 +23,7 @@ REGRAS = (                                             # (nivel, titulo, padrao 
     ("aviso", "O envio automático ao Dark Planner não funcionou", r"DarkPlanner automático(?: indisponível|: o app)"),
     ("aviso", "Download do YouTube falhou", r"download falhou|vídeo \S+: \w+ — pulado"),
     ("info", "Um vídeo baixado não pôde ser analisado (o resto segue)", r"tomadas \S+: .*vídeo pulado"),
+    ("aviso", "Pouca imagem real da pessoa do título: os espectadores vão notar", r"pouca imagem real da pessoa"),
     ("aviso", "Pouca filmagem real do que o título promete (os vídeos baixaram, mas poucos mostram o lugar)", r"pouca filmagem real"),
     ("aviso", "Uma conferência não rodou", r"confira o idioma|promessa: conferência \w+Error|conferência pelo diretor: \w+Error"),
 )

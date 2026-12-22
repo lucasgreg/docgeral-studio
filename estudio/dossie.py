@@ -56,7 +56,13 @@ def lista():
         rd = str(d.get("roteiro_dir") or "")
         perfil = _le(saida / rd / "meta.json", {}).get("profile") if rd else ""
         qr = d.get("qr_code") if isinstance(d.get("qr_code"), dict) else {}
-        handle = str(qr.get("handle") or "").lstrip("@").lower()
+        handle = str(qr.get("handle") or "")
+        try:
+            import qr_canal
+            handle = qr_canal.normaliza(handle)
+        except Exception:                              # noqa: BLE001
+            pass
+        handle = handle.lstrip("@").lower()
         canal = nomes.get(perfil, "")
         if canal and handle:
             por_handle[handle] = canal

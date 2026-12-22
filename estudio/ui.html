@@ -7,6 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script>/* F5: não mostra a tela inicial antes de voltar para onde você estava */
+try{ if(sessionStorage.getItem("dg-tela")){ document.documentElement.classList.add("voltando"); setTimeout(()=>document.documentElement.classList.remove("voltando"),15000); } }catch(e){}</script>
+<style>html.voltando body{visibility:hidden}
+/* sem animação enquanto troca: senão o destaque do menu aparece saindo de "Estúdio" */
+html.voltando *{transition:none!important;animation:none!important}</style>
 <style>
 
 /* ───────── paleta, fundo e componentes: IGUAIS ao ui.html atual ───────── */
@@ -496,6 +501,8 @@ pre.exemplo{background:var(--log);border:1px solid var(--line);border-radius:10p
 @media(max-width:900px){.bats{grid-template-columns:1fr}}
 /* Projetos: marcar, ação e Excluir em cada vídeo · confirmação com a opção do MP4 entregue */
 .chk.proj{grid-template-columns:22px 22px 1fr auto}
+.canal-tag{display:inline-block;margin-right:9px;padding:1px 8px;border-radius:6px;font:600 11px/17px var(--ui);letter-spacing:.04em;text-transform:uppercase;vertical-align:1px;background:hsl(var(--h) 55% 50%/.18);color:hsl(var(--h) 70% 68%);border:1px solid hsl(var(--h) 55% 55%/.35)}
+:root[data-tema="claro"] .canal-tag{background:hsl(var(--h) 60% 45%/.12);color:hsl(var(--h) 70% 30%);border-color:hsl(var(--h) 55% 40%/.35)}
 .chk.proj .t{min-width:0}
 #proj-lista .chk.proj:hover{background:var(--hover)}
 #proj-lista .chk.proj.postado .ic{width:18px;height:18px;margin:0;background:none;border:0;color:#2e9e4f;font-size:19px;font-weight:700;line-height:18px;text-align:center}
@@ -722,7 +729,7 @@ b,strong{font-weight:600}
         <button class="bt pq" id="bt-aplicar">Aplicar estilo</button>
         <span class="eyebrow" style="margin-left:auto" id="massa-resumo"></span>
       </div>
-      <table class="tabela"><thead><tr><th style="width:34px"><input type="checkbox" class="cx" checked id="cx-todos"></th><th>Roteiro · nome do MP4</th><th>Idioma</th><th>Estilo</th><th class="some">Voz</th><th class="some">Imagens IA</th><th class="some">Duração</th><th></th></tr></thead>
+      <table class="tabela"><thead><tr><th style="width:34px"><input type="checkbox" class="en-cx" checked id="cx-todos"></th><th>Roteiro · nome do MP4</th><th>Idioma</th><th>Estilo</th><th class="some">Voz</th><th class="some">Imagens IA</th><th class="some">Duração</th><th></th></tr></thead>
         <tbody id="massa"></tbody></table>
     </div>
     <div class="acao-fixa"><button class="bt-ouro" id="bt-massa">Colocar na fila</button></div>
@@ -733,7 +740,7 @@ b,strong{font-weight:600}
     <div class="card">
       <div class="passo"><b>04</b><h2>Vídeos em produção</h2><div class="acoes"><span class="eyebrow" id="and-resumo"></span></div></div>
       <div class="barra-massa">
-        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="cx" id="and-todos"><span class="eyebrow">Marcados</span></label>
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="en-cx" id="and-todos"><span class="eyebrow">Marcados</span></label>
         <button class="bt pq" data-lote="parar">Parar</button>
         <button class="bt pq" data-lote="continuar">Continuar</button>
         <button class="bt pq" data-lote="excluir">Excluir</button>
@@ -765,7 +772,7 @@ b,strong{font-weight:600}
       <div class="passo"><b>!</b><h2>Excluir definitivamente?</h2></div>
       <p id="conf-texto"></p>
       <p class="dica" id="conf-dica"></p>
-      <label class="conf-output" id="conf-output" style="display:none"><input type="checkbox" class="cx" id="conf-output-cx">
+      <label class="conf-output" id="conf-output" style="display:none"><input type="checkbox" class="en-cx" id="conf-output-cx">
         <span>Apagar também o MP4 entregue<small id="conf-output-txt"></small></span></label>
       <div class="botoes"><button class="bt" id="conf-nao">Cancelar</button><button class="bt perigo" id="conf-sim">Excluir definitivamente</button></div>
     </div>
@@ -777,7 +784,7 @@ b,strong{font-weight:600}
       <div class="passo"><b>·</b><h2>Seus vídeos</h2><div class="acoes"><span class="eyebrow" id="proj-resumo"></span><button class="bt pq" id="proj-pasta">Abrir pasta dos projetos</button></div></div>
       <div class="rt-tabs rt-dias" id="proj-abas"></div>
       <div class="barra-massa">
-        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="cx" id="proj-todos"><span class="eyebrow">Marcados</span></label>
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="en-cx" id="proj-todos"><span class="eyebrow">Marcados</span></label>
         <button class="bt pq" id="proj-excluir-lote">Excluir</button>
         <span class="dica" style="margin:0 0 0 auto">Excluir apaga o trabalho do vídeo. O MP4 entregue em output só sai se você marcar.</span>
       </div>
@@ -1974,7 +1981,7 @@ $("#conf-sim").onclick=()=>{ const a=CONF_ACAO, out=$("#conf-output-cx").checked
   $("#conf-excluir").classList.remove("ativo"); if(a) a(out); };
 function andamentoRender(){
   $("#and-lista").innerHTML = JOBS.length ? JOBS.map(j=>`<div class="job${j.id===JOB_VER?" ver":""} ${j.estado}" data-job="${j.id}">
-      <input type="checkbox" class="cx" data-marca="${j.id}" ${MARCADOS.has(j.id)?"checked":""}>
+      <input type="checkbox" class="en-cx" data-marca="${j.id}" ${MARCADOS.has(j.id)?"checked":""}>
       <div class="t"><b>${j.nome}.mp4</b><small>${nomeIdioma(j.lang)} · estilo ${j.estilo}</small></div>
       <span class="est-job">${EST_JOB[j.estado]}${j.estado==="fila"?` · ${posFila(j)}º`:""}${j.estado==="parado"&&j.etapa?` em ${(ETAPAS.find(e=>e[0]===j.etapa)||["",""])[1].toLowerCase()}`:""}</span>
       <div class="mini-barra"><i style="width:${j.pct}%"></i></div><span class="num">${j.pct}%</span>
@@ -2120,8 +2127,8 @@ function projetosRender(){
   $("#proj-lista").innerHTML = L.length ? L.map(p=>{
     const bt = p.estado==="pronto" ? `<button class="bt pq" data-p="abrir">Abrir</button>${p.roteiro_dir?`<button class="bt pq" data-p="roteiro" title="Roteiro, descrição, pesquisa e fontes deste vídeo">Roteiro</button>`:""}`
              : p.estado==="parado" ? `<button class="bt pq" data-p="continuar">Continuar</button>` : `<button class="bt pq" data-p="ver">Ver</button>`;
-    return `<div class="chk proj${p.postado?" postado":""}" data-proj="${p.id}"><input type="checkbox" class="cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
-      <span class="ic${p.estado==="pronto"?"":" falta"}"${p.postado?' title="já subi"':""}>${p.postado?"✓":""}</span><div class="t">${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
+    return `<div class="chk proj${p.postado?" postado":""}" data-proj="${p.id}"><input type="checkbox" class="en-cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
+      <span class="ic${p.estado==="pronto"?"":" falta"}"${p.postado?' title="já subi"':""}>${p.postado?"✓":""}</span><div class="t">${canalTag(p.canal)}${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
       <div class="acoes-v">${bt}${p.estado==="pronto"&&p.gb>=0.1?`<button class="bt pq" data-p="limpar" title="Apaga os arquivos de trabalho e mantém o vídeo entregue">Limpar · ${String(p.gb).replace(".",",")} GB</button>`:""}<button class="bt pq" data-p="excluir">Excluir</button></div></div>`; }).join("")
     : `<div class="vazio">${T.length?"Nenhum vídeo de hoje ainda. Os anteriores estão na aba Todos.":"Nenhum vídeo ainda. Comece em Novo vídeo ou Em massa."}</div>`;
   const n=k=>T.filter(p=>p.estado===k).length;
@@ -2198,7 +2205,7 @@ const MASSA=[
 MASSA.forEach(r=>{ r.lang=detecta(r.texto); r.ia=canalPorId(r.canal).opts.ia; });
 function massaRender(){
   $("#massa").innerHTML=MASSA.map((r,i)=>{const c=canalPorId(r.canal), v=porId(c.voz), fala=c.opts.motor_voz==="darkplanner"||v.langs.includes(r.lang);
-    return `<tr><td><input type="checkbox" class="cx" data-i="${i}" ${r.on?"checked":""}></td>
+    return `<tr><td><input type="checkbox" class="en-cx" data-i="${i}" ${r.on?"checked":""}></td>
       <td class="nome"><b>${r.arq}.mp4</b><small>${r.pal.toLocaleString("pt-BR")} palavras</small></td>
       <td><span class="lg" title="${nomeIdioma(r.lang||"")}">${(r.lang||"?").toUpperCase()}</span></td>
       <td><div class="dd dd-linha" data-i="${i}"><button type="button">${c.nome}</button><ul>${liCanais(r.canal)}</ul></div>${fala?"":`<span class="alerta">⚠ a voz do estilo não fala ${nomeIdioma(r.lang)}</span>`}</td>
@@ -2327,9 +2334,9 @@ async function atualizaVideos(){
   const vs = r.videos;
   JOBS.splice(0, JOBS.length, ...vs.filter(v=>v.estado!=="pronto").map(v=>({id:v.id, tipo:v.tipo, nome:v.nome, lang:v.lang||"",
     estilo:v.estilo||"—", estado: v.estado==="esperando" ? "rodando" : v.estado, esperando: v.estado==="esperando",
-    etapa: v.etapa||"", pct: v.pct||0, min: relogio(v.segundos), quando: v.quando, motivo: v.motivo||"", pos: v.pos||0, det:""})));
+    canal: v.canal||"", etapa: v.etapa||"", pct: v.pct||0, min: relogio(v.segundos), quando: v.quando, motivo: v.motivo||"", pos: v.pos||0, det:""})));
   PRONTOS.splice(0, PRONTOS.length, ...vs.filter(v=>v.estado==="pronto").map(v=>({id:v.id, nome:v.nome, quando:v.quando, lang:v.lang,
-    min: String(v.duracao||"?").replace(".",","), feito: v.feito_em||"", entregue: v.entregue||"", gb: v.gb||0, postado: v.postado||"", roteiro_dir: v.roteiro_dir||""})));
+    min: String(v.duracao||"?").replace(".",","), feito: v.feito_em||"", entregue: v.entregue||"", gb: v.gb||0, postado: v.postado||"", roteiro_dir: v.roteiro_dir||"", canal: v.canal||""})));
   if(!JOBS.some(j=>j.id===JOB_VER)) JOB_VER = (JOBS[0]||{}).id;
   andamentoRender(); prontoRender(); }
 const _andamentoRender0 = andamentoRender;
@@ -2387,6 +2394,8 @@ pedeExcluirProj = function(ids){
                         + (prontos.length ? (comOutput ? " O MP4 entregue também saiu." : " O MP4 entregue continua em output.") : "")); },
     prontos.length ? (prontos.length===1 ? (prontos[0].entregue || `output/${prontos[0].nome}/`) : `${prontos.length} vídeos entregues em output/`) : "",
     rodando ? "O vídeo que está sendo feito agora para antes. " : ""); };
+function canalTag(c){ if(!c) return ""; let h=0; for(const ch of c) h=(h*31+ch.charCodeAt(0))%360;
+  return `<span class="canal-tag" style="--h:${h}" title="Canal de origem: ${c.replace(/"/g,"&quot;")}">${c.replace(/</g,"&lt;")}</span>`; }
 $("#proj-lista").onclick = e=>{ const linha=e.target.closest("[data-proj]"); if(!linha) return; const id=linha.dataset.proj;
   const m=e.target.closest("[data-pmarca]"); if(m){ m.checked?PROJ_MARC.add(id):PROJ_MARC.delete(id); projetosRender(); return; }
   const b=e.target.closest("[data-p]"); if(!b){ const p=PRONTOS.find(x=>x.id===id); if(e.detail===1 && p && p.postado){ TIROU[id]=Date.now(); marcaPostado(id); } return; }
@@ -2580,5 +2589,56 @@ QUE_FAZ && Object.keys(QUE_FAZ).forEach(k=>delete QUE_FAZ[k]);
 </script>
 <link rel="stylesheet" href="/shorts/ui.css">
 <script src="/shorts/ui.js"></script>
+<script>
+/* 22/dez: botão de ligar/desligar no topo: reiniciar ou encerrar o estúdio sem mexer no Terminal */
+(()=>{
+  const ac=document.querySelector(".cab .acoes"); if(!ac) return;
+  const b=document.createElement("button"); b.className="redondo"; b.id="bt-energia"; b.title="Reiniciar ou encerrar o estúdio"; b.setAttribute("aria-label",b.title);
+  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7 6.5a8 8 0 1 0 10 0"/></svg>';
+  ac.insertBefore(b, document.getElementById("bt-tema").nextSibling);
+  const api=(u,c)=>fetch(u,{method:c?"POST":"GET",headers:{"X-DG":"1","Content-Type":"application/json"},body:c?JSON.stringify(c):undefined}).then(r=>r.json());
+  const fundo=document.createElement("div"); fundo.id="energia"; fundo.hidden=true; document.body.appendChild(fundo);
+  const caixa=(t,botoes)=>{ fundo.innerHTML='<div class="en-cx"><p></p><div></div></div>'; fundo.querySelector("p").textContent=t;
+    for(const [nome,fn,ouro] of botoes){ const x=document.createElement("button"); x.className=ouro?"bt perigo":"bt"; x.textContent=nome; x.onclick=fn; fundo.querySelector(".en-cx div").appendChild(x); }
+    fundo.hidden=false; };
+  const fecha=()=>fundo.hidden=true;
+  async function faz(acao,forcar){
+    caixa(acao==="reiniciar"?"Reiniciando…":"Encerrando…",[]);
+    let antes, r;
+    try{ antes=(await api("/api/sistema")).desde; r=await api("/api/sistema/"+acao,{forcar:!!forcar}); }
+    catch(e){ return caixa("O estúdio não respondeu. Ele está aberto?",[["Fechar",fecha]]); }
+    if(r.roteiros) return caixa(r.roteiros+" roteiro(s) sendo gerado(s) agora. Se continuar, esse trabalho se perde.",[["Esperar terminar",fecha,1],["Continuar mesmo assim",()=>faz(acao,true)]]);
+    if(!r.ok) return caixa(r.erro||"Não consegui.",[["Fechar",fecha]]);
+    if(acao==="encerrar") return caixa("Estúdio encerrado. Para abrir de novo, dois cliques em ABRIR_ESTUDIO.command.",[]);
+    for(let i=0;i<60;i++){ await new Promise(s=>setTimeout(s,1000));
+      try{ const d=(await api("/api/sistema")).desde; if(d && d!==antes) return location.reload(); }catch(e){} }
+    caixa("O estúdio não voltou em 1 minuto. Abra de novo pelo ABRIR_ESTUDIO.command.",[["Fechar",fecha]]);
+  }
+  b.onclick=()=>caixa("O que você quer fazer? Vídeos em andamento continuam rodando.",[["Reiniciar",()=>faz("reiniciar"),1],["Encerrar",()=>faz("encerrar")],["Cancelar",fecha]]);
+})();
+</script>
+<style>
+#bt-energia{width:32px;height:32px;flex:0 0 32px;border:0;border-radius:8px;background:transparent;color:var(--tx3);box-shadow:none}
+#bt-energia:hover{background:var(--hover);color:var(--tx);border:0}
+#bt-energia svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+#energia{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:grid;place-items:center}
+#energia[hidden]{display:none}
+#energia .en-cx{background:var(--el2);color:var(--tx);border:1px solid var(--line2);border-radius:14px;padding:22px;width:min(420px,92vw)}
+#energia .en-cx p{margin:0 0 16px;line-height:1.5}
+#energia .en-cx div{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+</style>
+<script>
+/* 22/dez: o F5 volta para a tela em que você estava (abrir o estúdio numa aba nova continua no começo) */
+(()=>{
+  let g=null; try{ g=JSON.parse(sessionStorage.getItem("dg-tela")||"null"); }catch(e){}
+  const vaiAntes=window.vai;
+  window.vai=function(s,a){ vaiAntes(s,a); try{ sessionStorage.setItem("dg-tela",JSON.stringify({s,a:a||ULTIMA[s],ed:ESTILO_ED})); }catch(e){} };
+  const mostra=()=>document.documentElement.classList.remove("voltando");
+  if(!g || !SECOES[g.s]) return mostra();
+  const volta=()=>{ if(g.a==="editar" && CANAIS.some(c=>c.id===g.ed)){ ESTILO_ED=g.ed; refazMenusEstilo(); } vai(g.s,g.a); };
+  try{ volta(); }finally{ requestAnimationFrame(mostra); setTimeout(mostra,100); }
+  if(g.a==="editar") setTimeout(volta,1500);                 // o editor refaz quando os estilos chegam
+})();
+</script>
 </body>
 </html>

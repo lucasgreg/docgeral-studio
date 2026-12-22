@@ -102,6 +102,9 @@ deliver exactly that promise. Read the title and the context (NOT the full scrip
              place, a time, a change) - e.g. 'Took Over Toronto', 'Nobody Buys ... Anymore', 'Disappearing in Alaska'.
              Everything else is only the title's STRUCTURE ('How', 'Why ... Are', '7 Reasons', 'What Happened to') and is left out>",
  "assunto_principal": "<the same as tema>",
+ "tema_e_pessoa": <true when the THEME is a named real PERSON (an athlete, actor, politician, businessperson...) - "Harry Kane lehnte
+                  100 Millionen ab" -> true; false for places, things, groups, companies or a person that is not the title's subject.
+                  When true, the FIRST item of "itens" is that person, tipo "pessoa", with the spellings of the name>",
  "lugar_e_cenario": <true when the place is part of the SUBTEMA (swap Toronto for London and the video's theme stays: "How Indian
                      Food Took Over Toronto", "Why Fishing Boats Are Disappearing in Alaska" -> true); false when the place IS the TEMA (remove it and nothing is left: "How People
                      Live in Sutherland", "Ireland's Wild Atlantic Way") or when there is no place>,
@@ -124,7 +127,8 @@ ITSELF is the subject, include its famous landmarks even if the context only imp
 famous squares, parks, stadium, streets). When the place is only the SETTING ("lugar_e_cenario": true), the items are the main
 subject's own things (dishes, restaurants, markets, shops, people, events named in the context), NEVER the skyline, generic
 landmarks or drone views of the city. Searches ask for REAL footage (drone, walking tour, street view, aerial, archive), never for
-lists, news desks or talking heads. Never invent names.
+lists, news desks or talking heads, EXCEPT for a person who is the theme (then interviews, press conferences, matches, training
+and archive photos of THEM are the footage). Never invent names.
 
 TITLE: {TITULO}
 
@@ -168,6 +172,18 @@ def limpa(o):
                            "buscas": _lista_str(it.get("buscas"), MAX_BUSCAS, 80)})
         if len(f["itens"]) >= MAX_ITENS:
             break
+    tema = f["assunto_principal"]                  # 21/dez: a ficha do Kane nao listou a pessoa -> toda a logica de protagonista ficava desligada
+    if o.get("tema_e_pessoa") is True and tema:
+        tw = set(norm(tema).split())
+        reais = [it for it in f["itens"] if it["tipo"] == "pessoa" and norm(it["nome"]) != norm(tema)
+                 and set(norm(it["nome"]).split()) <= tw]          # "Alex Rodriguez" dentro de "Alex Rodriguez's MASSIVE Miami Empire"
+        if reais:                                                  # a IA pos a frase do titulo como "pessoa": fica so o nome de verdade
+            f["itens"] = [it for it in f["itens"] if not (it["tipo"] == "pessoa" and norm(it["nome"]) == norm(tema))]
+            tema = f["assunto_principal"] = reais[0]["nome"]
+        elif not any(it["tipo"] == "pessoa" and norm(it["nome"]) == norm(tema) for it in f["itens"]):
+            f["itens"].insert(0, {"nome": tema, "tipo": "pessoa", "grafias": [tema], "buscas": []})
+            f["itens"] = f["itens"][:MAX_ITENS]
+    f["tema_e_pessoa"] = bool(o.get("tema_e_pessoa") is True and tema)
     meus = [g for e in ([f["lugar"]] if f["lugar"] else []) + f["itens"] for g in e["grafias"]]
     f["confunde"] = [c for c in f["confunde"] if not contem(c, meus)]
     f["lugar_e_cenario"] = bool(o.get("lugar_e_cenario") is True and f["lugar"] and f["palavras_assunto"])
@@ -236,6 +252,11 @@ def para_o_plano(f):
                       f"earned, chose, said or how they live uses one of these subjects: at least half of all scenes and most of the "
                       f"hook. Generic b-roll only for a specific object or place; NEVER a stranger standing in for them "
                       f"(no anonymous athlete, family or businessman as if it were {n}).")
+    loc = (f.get("idioma_local") or "").lower()
+    if loc and loc != "en":
+        linhas.append(f"- LANGUAGE OF THE \"yt\" SEARCHES: write each one the way people in the '{loc}' language title "
+                      f"their own YouTube videos (plain words, no 'cinematic 4k' filler) when the subject is local or a local person; "
+                      f"English only for generic objects. Never mix the country name into a person's search.")
     if lg:
         linhas.append(f"- Main real place: {lg['nome']}, {lg.get('regiao') or ''}, {lg.get('pais') or ''}. Its subjects are "
                       f"\"lugar\": true and their \"yt\" names it exactly (\"{lg['nome']} ... drone\").")

@@ -67,8 +67,20 @@ def vez(log=print, quem="", espera_s=None):
         f.write(b"\0")
         f.flush()
     t0, avisou = time.time(), False
+    reg = base.PROJETOS / quem / "espera_render.json" if quem else None       # 21/dez: a espera da vez nao conta no tempo do video
+    antes = 0.0
+    if reg is not None:
+        try:
+            antes = float(json.loads(reg.read_text(encoding="utf-8")).get("total") or 0)
+        except (OSError, ValueError):
+            antes = 0.0
     while not _tenta(f):
         if not avisou:
+            if reg is not None:
+                try:
+                    reg.write_text(json.dumps({"total": antes, "inicio": t0}), encoding="utf-8")
+                except OSError:
+                    pass
             try:
                 d = json.loads(DONO.read_text(encoding="utf-8"))
                 outro = f" ({d.get('quem')})" if d.get("quem") else ""
@@ -81,6 +93,11 @@ def vez(log=print, quem="", espera_s=None):
             raise TimeoutError("a vez do render não chegou")
         time.sleep(2)
     if avisou:
+        if reg is not None:
+            try:
+                reg.write_text(json.dumps({"total": antes + time.time() - t0, "inicio": None}), encoding="utf-8")
+            except OSError:
+                pass
         log(f"a vez do render chegou ({time.time() - t0:.0f} s esperando)")
     try:
         DONO.write_text(json.dumps({"quem": quem, "pid": os.getpid(), "desde": time.time()}), encoding="utf-8")

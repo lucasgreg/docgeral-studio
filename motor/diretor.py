@@ -50,6 +50,7 @@ import llm  # noqa: E402  (the AI queues)
 import fontes_reais as FR  # noqa: E402
 import estoque as EST  # noqa: E402
 import filtro_adulto  # noqa: E402  (nothing for adults in the Wikipedia / archive.org photos)
+import vinheta  # noqa: E402  (19/dez: subscribe screens / end screens inside YouTube videos)
 import promessa as PROM  # noqa: E402  (26/nov: title + description -> what the b-roll must deliver)
 FICHA = {}                       # the video's promise (promessa.ficha); {} = everything as before
 
@@ -1816,6 +1817,15 @@ def buscar_fotos(plano, blocos_ok, h, work, reais=True):
     return out
 
 
+
+def _ff(args, **kw):
+    """21/dez: ffmpeg do PREPARO (quadros, cropdetect, cenas): no máximo N juntos no computador inteiro, para vários vídeos
+    não travarem o Mac (o render tem a própria trava)."""
+    import vagas
+    with vagas.uma("cpu", int(os.environ.get("DG_CPU_GLOBAL", "3") or 3)):
+        return subprocess.run(args, **kw)
+
+
 _YT_VAGAS = threading.Semaphore(int(os.environ.get("DG_YT_VAGAS", "3") or 3))
 
 
@@ -1837,13 +1847,18 @@ def baixar_video(vid, secao=SECAO_S, dur=0, item=None):
     args = ["yt-dlp", "-f", YH.FMT720, "--merge-output-format", "mp4", "--no-playlist", "--no-warnings", "--print-json"]
     args += (["-N", "8", "-o", str(tmp)] if inteiro else ["--download-sections", f"*0-{secao}", "-o", str(CLIPS / "%(id)s.%(ext)s")])
     try:
-        with _YT_VAGAS:                                                  # 15/dez: no máximo 3 downloads juntos, com pausa humana
+        import vagas                                                     # 21/dez: o limite vale para TODOS os vídeos juntos (outros processos)
+        with _YT_VAGAS, vagas.uma("yt", int(os.environ.get("DG_YT_GLOBAL", "4") or 4)):
             time.sleep(random.uniform(0.4, 2.0))
             r = YH.sh(args + [f"https://www.youtube.com/watch?v={vid}"], timeout=420)
             if r.returncode and re.search(r"not a bot|Sign in|HTTP Error 40[13]|cookies", r.stderr or ""):
                 import youtube_conta                                      # a cópia dos cookies estragou: renova e tenta 1 vez
                 youtube_conta.renova(max_horas=0.03)
                 time.sleep(random.uniform(2, 5))
+                r = YH.sh(args + [f"https://www.youtube.com/watch?v={vid}"], timeout=420)
+            elif r.returncode and not (CLIPS / f"{vid}.mp4").exists() and not re.search(
+                    r"unavailable|private|removed|copyright|age|members|live event|not available|premiere", r.stderr or "", re.I):
+                time.sleep(random.uniform(4, 9))                          # falha passageira (rede, limite do YouTube): 1 nova tentativa
                 r = YH.sh(args + [f"https://www.youtube.com/watch?v={vid}"], timeout=420)
     except Exception as e:                                               # noqa: BLE001 - a stuck download: next video
         LOG(f"  vídeo {vid}: {type(e).__name__} — pulado")
@@ -1854,12 +1869,14 @@ def baixar_video(vid, secao=SECAO_S, dur=0, item=None):
     if inteiro:
         whole = CLIPS / f"_{vid}_inteiro.mp4"
         if whole.exists():
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(whole), "-t", str(max(secao, INTEIRO_ATE)), "-c", "copy",
+            _ff(["ffmpeg", "-v", "error", "-y", "-i", str(whole), "-t", str(max(secao, INTEIRO_ATE)), "-c", "copy",
                             "-movflags", "+faststart", str(final)], check=False)
             whole.unlink(missing_ok=True)
     info = next((json.loads(x) for x in (r.stdout or "").splitlines() if x.startswith("{")), {})
     if r.returncode and not final.exists():                             # 15/dez: antes falhava calado
-        LOG(f"  vídeo {vid}: download falhou — {((r.stderr or '').strip().splitlines() or ['sem motivo'])[-1][:160]}")
+        linhas_ = [x for x in (r.stderr or "").strip().splitlines() if x.strip()]
+        motivo_ = next((x for x in reversed(linhas_) if "ERROR" in x), linhas_[-1] if linhas_ else f"código {r.returncode}, sem mensagem")
+        LOG(f"  vídeo {vid}: download falhou — {motivo_[:200]}")
     if info:
         (CLIPS / f"{vid}.source.json").write_text(json.dumps(
             {"id": vid, "title": info.get("title"), "channel": info.get("channel"), "handle": info.get("uploader_id"),
@@ -1884,7 +1901,7 @@ def recorte(p):
     d = _dur(p)
     votos = {}
     for t in (d * .2, d * .5, d * .8):
-        r = subprocess.run(["ffmpeg", "-ss", f"{t:.1f}", "-t", "3", "-i", str(p), "-vf", "cropdetect=24:2:0", "-f", "null", "-"],
+        r = _ff(["ffmpeg", "-ss", f"{t:.1f}", "-t", "3", "-i", str(p), "-vf", "cropdetect=24:2:0", "-f", "null", "-"],
                            capture_output=True, text=True, errors="replace")
         for c in re.findall(r"crop=(\d+:\d+:\d+:\d+)", r.stderr)[-10:]:
             votos[c] = votos.get(c, 0) + 1
@@ -1904,7 +1921,7 @@ def recorte(p):
 def tomadas(p, pasta, max_n=30):
     """Scene cuts -> shots of 2 s or more (at most max_n, spread), a numbered contact sheet: [(n, start, len)], sheet."""
     from PIL import Image, ImageDraw, ImageFont
-    r = subprocess.run(["ffmpeg", "-i", str(p), "-vf", "scale=320:-1,select='gt(scene,0.28)',showinfo", "-an", "-f", "null", "-"],
+    r = _ff(["ffmpeg", "-i", str(p), "-vf", "scale=320:-1,select='gt(scene,0.28)',showinfo", "-an", "-f", "null", "-"],
                        capture_output=True, text=True, errors="replace")
     d = _dur(p)
     b = [0.0] + [float(x) for x in re.findall(r"pts_time:([0-9.]+)", r.stderr)] + [d]
@@ -1925,7 +1942,7 @@ def tomadas(p, pasta, max_n=30):
     out = []
     for k, (a, ln) in enumerate(sh):
         th = pasta / f"_{p.stem}_{k:02d}.jpg"             # one clip's own names: clips are read side by side
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{a + ln / 2:.2f}", "-i", str(p), "-frames:v", "1", "-vf",
+        _ff(["ffmpeg", "-v", "error", "-y", "-ss", f"{a + ln / 2:.2f}", "-i", str(p), "-frames:v", "1", "-vf",
                         f"scale={w}:{hh}", str(th)], check=True)
         x, y = (k % cols) * w, (k // cols) * (hh + 26)
         S.paste(Image.open(th).convert("RGB"), (x, y + 26))
@@ -1957,10 +1974,35 @@ TEXTO_POR_CIMA_MAX = float(os.environ.get("DG_TEXTO_POR_CIMA_MAX", "0.6") or 0.6
                                                                                      # por cima que descarta o video inteiro
 
 
+def sem_vinheta(vid, takes, work):
+    """19/dez: vinheta "SUBSCRIBE" e tela final do outro canal nunca entram (o juiz so ve o quadro do meio do take).
+    Corta o take para o pedaco limpo ou o descarta. Qualquer erro = takes como estavam."""
+    try:
+        g = work / "tomadas" / f"{vid}_vinheta.json"
+        if g.exists():
+            ruins = json.loads(g.read_text(encoding="utf-8"))
+        else:
+            ruins = vinheta.instantes(CLIPS / f"{vid}.mp4")
+            g.parent.mkdir(parents=True, exist_ok=True)
+            g.write_text(json.dumps(ruins), encoding="utf-8")
+        out, mexidos = [], 0
+        for t in takes:
+            r = vinheta.limpa(t["ss"], t["len"], ruins)
+            mexidos += r != (t["ss"], t["len"])
+            if r:
+                out.append({**t, "ss": r[0], "len": r[1]})
+        if mexidos:
+            LOG(f"  tomadas {vid}: {mexidos} take(s) tinham vinheta de inscrição ou tela final: cortados ({len(takes) - len(out)} fora)")
+        return out
+    except Exception as e:                                            # noqa: BLE001
+        LOG(f"  tomadas {vid}: não deu para procurar vinheta ({str(e)[:80]})")
+        return takes
+
+
 def escolher_tomadas(vid, a, plano, work):
     f = work / "tomadas" / f"{vid}.json"
     if f.exists():
-        return json.loads(f.read_text(encoding="utf-8"))
+        return sem_vinheta(vid, json.loads(f.read_text(encoding="utf-8")), work)
     p = CLIPS / f"{vid}.mp4"
     sh, folha = tomadas(p, work / "tomadas")
     princ = papeis(plano)[0]                                          # 8/dez: a dish looks the same in any decade
@@ -2025,6 +2067,7 @@ def escolher_tomadas(vid, a, plano, work):
         if 0 <= n < len(sh) and n not in sujos:
             kept.append({"src": vid, "ss": sh[n][1], "len": sh[n][2], "vf": vf, "nota": int(o.get("nota") or 3),
                          "assunto": o.get("assunto") if o.get("assunto") in plano["assuntos"] else a, "desc": str(o.get("desc") or "")})
+    kept = sem_vinheta(vid, kept, work)
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(kept, ensure_ascii=False, indent=1), encoding="utf-8")
     LOG(f"  tomadas {vid} ({a}): {len(kept)} de {len(sh)} aproveitadas{' · ' + vf if vf else ''}")
@@ -2801,6 +2844,9 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
                 registra(nome)
                 return nome
         base = plano["assuntos"].get(a, {}).get("codex") or plano["assuntos"].get(a, {}).get("desc") or a
+        if FICHA and PROM.mostra_pessoa(a, plano["assuntos"].get(a, {}), FICHA):   # 21/dez: sem foto real, nunca um rosto inventado
+            base += (" IMPORTANT: no recognizable real person and no face of the named person: show only hands, a silhouette seen "
+                     "from behind, objects of the scene or the place itself.")
         sufs = [""] + [f"_{k}" for k in range(2, IA_VARIACOES + 1)]
         livres_ = [s_ for s_ in sufs if f"c_{a}{s_}" not in evita]
         if not livres_:
@@ -3214,7 +3260,7 @@ def fazer_quadros(quadros, img_dir):
         if dest.exists():
             return
         vf = ",".join(x for x in (s.get("vf") or "", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080") if x)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['ss'] + s['len'] / 2:.2f}", "-i", str(CLIPS / f"{s['src']}.mp4"),
+        _ff(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['ss'] + s['len'] / 2:.2f}", "-i", str(CLIPS / f"{s['src']}.mp4"),
                         "-frames:v", "1", "-vf", vf, str(dest)], check=False, creationflags=NOWIN)
     img_dir.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(6) as ex:
@@ -3569,6 +3615,9 @@ def main():
                      "assuntos_principais": sorted(princ), "cidade": sorted(gener)}, ensure_ascii=False, indent=1), encoding="utf-8")
                 LOG(f"  assunto principal: {cp['total']}% das cenas e {cp['hook']}% do hook mostram "
                     f"{FICHA.get('assunto_principal')}; cidade genérica (drone, skyline, passeio): {cg['total']}%")
+                if PROM.protagonista(FICHA) and cp["total"] < int(os.environ.get("DG_PESSOA_MIN", "45") or 45):
+                    LOG(f"  ⚠ pouca imagem real da pessoa do título: só {cp['total']}% das cenas mostram {PROM.protagonista(FICHA)[0]} "
+                        f"(o resto é cenário, gráfico ou imagem sem rosto)")
         except Exception as e:                                        # noqa: BLE001 - a report only: never fatal
             LOG(f"  assunto principal: conferência {type(e).__name__} {str(e)[:100]}")
     try:

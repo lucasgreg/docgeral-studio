@@ -656,7 +656,7 @@ def _vigia():
 
 
 # ── canais ───────────────────────────────────────────────────────────────────────────────────────────
-VENDA_CAMPOS = ("produto", "descricao", "promessa", "publico", "acesso", "preco", "bonus", "prova", "tom", "onde", "n_ctas")
+VENDA_CAMPOS = ("produto", "descricao", "promessa", "publico", "acesso", "preco", "bonus", "prova", "tom", "onde", "n_ctas", "ativa")
 QR_CAMPOS = ("ativo", "handle", "posicao", "tamanho", "texto_personalizado", "modo", "cta_agressiva", "cta_valor", "cta_destaque")
 
 
@@ -699,6 +699,11 @@ def salva_canal(d):
             c["venda"] = {k: str(d["venda"].get(k, "")).strip() for k in VENDA_CAMPOS}
         if isinstance(d.get("qr_code"), dict):
             c["qr_code"] = {k: str(d["qr_code"].get(k, "")).strip() for k in QR_CAMPOS}
+            try:                                                 # 21/dez: URL do canal, @nome ou codigo UC...: guarda no formato certo
+                import qr_canal
+                c["qr_code"]["handle"] = qr_canal.normaliza(c["qr_code"].get("handle", ""))
+            except Exception:                                    # noqa: BLE001
+                pass
             # Garante valores padrão
             c["qr_code"].setdefault("ativo", "false")
             c["qr_code"].setdefault("posicao", "canto_dir_inf")
@@ -769,13 +774,22 @@ def tentar_agora(cid):
 
 # ── gerar e enviar ───────────────────────────────────────────────────────────────────────────────────
 def _referencias_com_texto(c):
+    """Referencias do canal com o texto salvo, cada uma com o seu numero E1, E2... (fixo: apagar outra nao renumera)."""
+    ids = c.get("blueprints", [])
+    nomes = {r["id"]: r.get("name") or r["id"] for r in _lista("blueprints") if r["id"] in ids}
+    textos = {i: _le(REFT / (i + ".json"), {}) or {} for i in ids if i in nomes}
+    maior = max([t.get("e", 0) for t in textos.values()], default=0)
     out = []
-    for r in _lista("blueprints"):
-        if r["id"] in c.get("blueprints", []):
-            t = _le(REFT / (r["id"] + ".json"), {}) or {}
-            if t.get("texto"):
-                out.append({"id": r["id"], "nome": r.get("name") or r["id"], "palavras": len(t["texto"].split())})
-    return out
+    for rid in ids:                               # ordem em que as referencias entraram no canal
+        t = textos.get(rid) or {}
+        if not t.get("texto"):
+            continue
+        if not t.get("e"):
+            maior += 1
+            t["e"] = maior
+            (REFT / (rid + ".json")).write_text(json.dumps(t, ensure_ascii=False, indent=2), encoding="utf-8")
+        out.append({"id": rid, "e": t["e"], "nome": nomes[rid], "palavras": len(t["texto"].split())})
+    return sorted(out, key=lambda r: r["e"])
 
 
 def gerar(d):
@@ -786,9 +800,10 @@ def gerar(d):
     bps = [c["master_blueprint"]] if c.get("master_blueprint") else [b for b in _lista("blueprints") if b["id"] in c.get("blueprints", [])]
     auto = bool(d.get("enviar"))
     venda = None
-    if d.get("vender"):                       # padrao: NUNCA vende; so quando voce liga aqui E a oferta do canal esta preenchida
+    # 22/dez: padrao e NAO vender; vende se o canal esta com a venda LIGADA (Ajustes › Vendas) ou o lote foi marcado
+    if d.get("vender", (c.get("venda") or {}).get("ativa") == "1"):
         if not M.venda_ok(c.get("venda")):
-            return {"erro": "preencha a oferta do canal (Ajustes › Vendas): produto, promessa e como acessar."}
+            return {"erro": "preencha a oferta do canal (Ajustes › Vendas): produto, o que é e o que promete, e como acessar."}
         venda = c["venda"]
     ids = []
     titulos = [t.strip() for t in d.get("titulos", []) if t.strip()]

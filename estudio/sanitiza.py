@@ -201,3 +201,14 @@ def sanitiza(texto, narravel=True):
         if r >= 0.75:
             reg["avisos"].append({"tipo": "paragrafos_vizinhos_parecidos", "paragrafos": [i, i + 1], "semelhanca": round(r, 2)})
     return espacos("\n\n".join(out)), reg
+
+
+def texto_youtube(t):
+    """Descricao do video: o YouTube mostra os sinais de markdown como estao (**, ##, *italico*). Ficam so o texto e os links."""
+    t = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)", r"\1: \2", t or "")
+    t = re.sub(r"(?m)^[ \t]{0,3}#{1,6}[ \t]+", "", t)                 # titulo "## X" (hashtag "#tema" fica)
+    t = re.sub(r"(?m)^[ \t]*[*][ \t]+", "- ", t)                      # marcador "* item"
+    t = re.sub(r"\*\*|```|`", "", t)
+    t = re.sub(r"(?<![\w*/])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])", r"\1", t)
+    t = re.sub(r"(?<![\w/])__(?=\S)([^\n]+?)(?<=\S)__(?![\w/])", r"\1", t)
+    return t

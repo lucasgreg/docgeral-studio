@@ -147,9 +147,10 @@ def qr_overlay(h, text, ws, s0, dur, i, n_blocos):
     c = qr_conf()
     if not c:
         return h
-    handle = str(c["handle"]).strip().lstrip("@").strip("/")
-    handle = handle.split("youtube.com/")[-1].lstrip("@").split("?")[0].strip("/")
-    url = "https://www.youtube.com/@" + urllib.parse.quote(handle) + "?sub_confirmation=1"      # handle com letras nao latinas (cirilico etc.)
+    import qr_canal                                              # 21/dez: aceita @nome, nome, URL do canal, /channel/UC... (antes so o @)
+    url = qr_canal.url(c["handle"])
+    if not url:
+        return h
     modo = str(c.get("modo") or "sempre")
     rx = r"inscrev|subscri|suscr[ií]b|abonn|iscriv|subskry|prenumer|abone|подпиш|구독|登録|订阅"
     hit = next(((a - s0) for w, a, _ in ws if re.search(rx, w, re.I)), None)

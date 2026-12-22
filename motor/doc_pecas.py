@@ -241,12 +241,8 @@ def _qr_code_overlay():
     if not handle:
         return ""
     # Build subscribe link
-    if handle.startswith("@"):
-        link = f"https://www.youtube.com/{handle}?sub_confirmation=1"
-    elif handle.startswith("UC"):
-        link = f"https://www.youtube.com/channel/{handle}?sub_confirmation=1"
-    else:
-        link = handle
+    import qr_canal                                              # 21/dez: @nome, nome, URL ou codigo UC...
+    link = qr_canal.url(handle) or handle
     # Generate QR code as base64 PNG (high contrast for video)
     try:
         import qrcode

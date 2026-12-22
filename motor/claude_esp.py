@@ -122,7 +122,8 @@ def _roda(prompt, cwd, timeout, ferramentas="", effort="", modelo=""):
         argv += ["--effort", ef]
     if ferramentas:
         argv += ["--allowedTools", ferramentas, "--add-dir", cwd]
-    with _SEM:
+    import vagas                                                    # 21/dez: limite do computador inteiro (todos os vídeos juntos)
+    with _SEM, vagas.uma("claude", int(os.environ.get("DG_CLAUDE_GLOBAL", "2") or 2)):
         p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd,
                              env=_env(), creationflags=NOWIN, text=True, encoding="utf-8", errors="replace",
                              shell=CLAUDE.lower().endswith((".cmd", ".bat")))

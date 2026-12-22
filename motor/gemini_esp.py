@@ -210,8 +210,10 @@ def _post(caminho, corpo, timeout):
     req = urllib.request.Request(_url(caminho), data=dados, method="POST",
                                  headers={"Content-Type": "application/json",
                                           "User-Agent": "canalreal-studio/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8", "replace"))
+    import vagas                                                    # 21/dez: no máximo N chamadas juntas no computador inteiro
+    with vagas.uma("gemini", int(os.environ.get("DG_GEMINI_GLOBAL", "4") or 4)):
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
 
 
 def _get(caminho, timeout=60, **q):

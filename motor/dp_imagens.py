@@ -14,6 +14,7 @@ em volta e você só cola:
 
 Ligado/desligado em Configurações (dados/imagens_dp.json). Desligado: este módulo não faz nada.
 """
+import contextlib
 import json
 import os
 import re
@@ -206,6 +207,9 @@ def _automatico(jobs, c, log):
     teto = t0 + float(os.environ.get("DG_DP_TETO_MIN", "180") or 180) * 60
     ultima, aviso, erros = t0, t0, 0
     trocou = t0
+    mudou, trocas = t0, 0                               # troca de projeto quando a fila trava
+    parado_s = float(os.environ.get("DG_DP_PARADO_MIN", "2") or 2) * 60
+    max_trocas = int(os.environ.get("DG_DP_TROCAS_MAX", "4") or 4)
     while len(feitas) < len(jobs):
         agora = time.time()
         if agora > teto or (agora > t0 + float(c["espera_min"]) * 60 and agora > ultima + folga):
@@ -280,6 +284,35 @@ def _automatico(jobs, c, log):
                     abertos.add(chave)
                 except Exception:                      # noqa: BLE001
                     pass
+        # 22/dez: a fila de UM projeto do app trava (sem erro, retomar nao resolve) e um projeto novo gera na hora.
+        # Sem imagem nova por DG_DP_PARADO_MIN min: pausa o projeto preso e reenvia o que falta num novo.
+        falta = [k for k in porchave if k not in feitas]
+        quieto_ha = time.time() - max(ultima, mudou)
+        if falta and trocas < max_trocas and quieto_ha > parado_s:
+            velho = est["projeto"]
+            trocas += 1
+            mudou = time.time()
+            try:
+                novo = dp_api.cria_projeto(a, f"DG {slug} r{len(est.get('antigos') or []) + 2}")
+                try:
+                    a.pede(f"/api/projects/{velho}/paused", {"paused": True}, metodo="PATCH", timeout=15)
+                except Exception:                      # noqa: BLE001 - nao pausou: segue, o novo e o que vale
+                    pass
+                est.update(projeto=novo, pedidos={}, antigos=(est.get("antigos") or []) + [velho])
+                salva()
+                if trocas >= 2:                        # projeto novo nao bastou: tenta outro modelo
+                    troca("parou de gerar")
+                for chave in falta:
+                    est["pedidos"][envia(" ".join(porchave[chave][1].split()))] = chave
+                    salva()
+                ultima = trocou = mudou = time.time()
+                abertos = set(falta)
+                log(f"  ⚠ DarkPlanner parado há {int(quieto_ha / 60)} min: criei um projeto novo no app e reenviei "
+                    f"as {len(falta)} imagens que faltam ({trocas}ª troca)")
+            except Exception as e:                     # noqa: BLE001 - app fora do ar: tenta de novo depois
+                log(f"  ⚠ DarkPlanner parado e não consegui criar o projeto novo ({type(e).__name__}: {str(e)[:80]})")
+            if trocas == max_trocas:
+                _avisa("DarkPlanner travando", f"Já troquei de projeto {trocas} vezes ({slug[:30]}). Confira o app.")
         if not abertos and len(feitas) < len(jobs):              # tudo que falta falhou de vez
             break
         if time.time() - aviso > 60:
@@ -304,7 +337,17 @@ def gen_many(jobs, workers=10, log=print, ref=None, prefixo=None):
         return {}
     c = conf()
     if c["auto"]:
-        r = _automatico(jobs, c, log)
+        # 21/dez: UM vídeo por vez no app (vários projetos juntos travavam a fila dele). O próximo só começa a mandar
+        # quando este terminar ou desistir. DG_DP_UM_POR_VEZ=0 volta ao envio livre; DG_DP_FILA_MAX_MIN = quanto espera a vez.
+        import vagas
+        um = os.environ.get("DG_DP_UM_POR_VEZ", "1") != "0"
+        if um:
+            log("  DarkPlanner: esperando a vez (o app recebe um vídeo por vez)…")
+        with (vagas.uma("dp", 1, espera_max=float(os.environ.get("DG_DP_FILA_MAX_MIN", "360") or 360) * 60) if um
+              else contextlib.nullcontext()):
+            if um:
+                log("  DarkPlanner: minha vez, enviando.")
+            r = _automatico(jobs, c, log)
         if r is not None:
             return r
     slug = _slug_do_png(jobs[0][2])

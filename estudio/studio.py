@@ -68,7 +68,7 @@ NOME_MOTOR = {"codex": "Codex", "claude": "Claude", "gemini": "Gemini", "agy": "
 ETAPAS = ["voz", "plano", "busca", "downloads", "escolha", "imagens", "render", "mix", "revisao"]
 # share of the time of each stage (measured 27/set, a 5-min video: preparing ~12 min, render ~23 min) - the bar follows time
 PESO = {"voz": 1, "plano": 3, "busca": 2, "downloads": 3, "escolha": 3, "imagens": 2, "render": 22, "mix": 1, "revisao": 6}
-MAX_ATIVOS = 2                                      # one rendering (or waiting for the render) + one preparing
+MAX_ATIVOS = max(1, int(os.environ.get("DG_MAX_ATIVOS") or 5))   # 21/dez: todos preparam juntos; só 1 renderiza por vez (trava_render)
 _LOCK = threading.Lock()
 TRAB = {"procs": {}, "slug": ""}                    # slug -> Popen of the runs started by this studio
 _CHECK = {"itens": None, "quando": 0.0}
@@ -110,6 +110,12 @@ def tempo_gasto(slug, pe, correndo=False):
             vistos = [(pasta / n).stat().st_mtime for n in ("diretor.log", "motor/run.log", "diretor/voz.log") if (pasta / n).exists()]
             ate = max(vistos) if vistos else desde
         total += max(0.0, ate - desde)
+    try:                                               # 21/dez: esperar a vez do render e stand-by: nao conta como tempo do video
+        er = json.loads((pasta / "espera_render.json").read_text(encoding="utf-8"))
+        parado = float(er.get("total") or 0) + (max(0.0, time.time() - float(er["inicio"])) if er.get("inicio") and correndo else 0.0)
+        total = max(0.0, total - parado)
+    except (OSError, ValueError, TypeError):
+        pass
     return total
 
 
@@ -1038,7 +1044,7 @@ def videos():
                     "lang": idioma.local(it.get("roteiro") or "") or "", "estilo": it.get("estilo_nome") or "",
                     "estado": "parado" if it.get("pausado") else "fila", "pos": 0 if it.get("pausado") else pos, "etapa": "",
                     "pct": 0, "quando": time.strftime("%d/%m %H:%M", time.localtime(it.get("criado") or 0)),
-                    "palavras": len((it.get("roteiro") or "").split()),
+                    "canal": canal_do_roteiro(it.get("roteiro_dir")), "palavras": len((it.get("roteiro") or "").split()),
                     **({"motivo": "começando · a IA confere o idioma"} if it.get("comecando") else {})})
     projs = sorted(base.PROJETOS.glob("*/pedido.json"), key=lambda p: -p.stat().st_mtime) if base.PROJETOS.exists() else []
     for f in projs:
@@ -1049,7 +1055,8 @@ def videos():
         d = {"id": slug, "tipo": "projeto", "nome": pe.get("nome") or slug, "lang": pe.get("lang") or "",
              "estilo": pe.get("estilo_nome") or "", "quando": time.strftime("%d/%m %H:%M", time.localtime(pe.get("inicio") or 0)),
              "etapa": "", "pct": 0, "entregue": pe.get("entregue") or "",
-             "roteiro_dir": pe.get("roteiro_dir") or "", "postado": pe.get("postado") or ""}
+             "roteiro_dir": pe.get("roteiro_dir") or "", "postado": pe.get("postado") or "",
+             "canal": canal_do_roteiro(pe.get("roteiro_dir"))}
         if slug in at:
             pr = progresso(slug)
             d.update(estado="esperando" if pr["esperando"] else "rodando", etapa=pr["etapa"], pct=pr["pct"],
@@ -1120,6 +1127,19 @@ def limpar_biblioteca():
     b = limpeza.limpar_biblioteca()
     _TAMANHO.pop("__biblioteca__", None)
     return {"ok": True, "gb": round(b / 1e9, 1)}
+
+
+def canal_do_roteiro(rd):
+    """21/dez: nome do canal (Roteiros) de onde o vídeo veio, pela pasta do roteiro; '' se não veio de um canal."""
+    rd = Path(str(rd or "")).name
+    if not rd:
+        return ""
+    try:
+        raiz = base.RAIZ / "dados" / "roteirista"
+        perfil = le_json(raiz / "saida" / rd / "meta.json", {}).get("profile") or ""
+        return str(le_json(raiz / "canais" / f"{perfil}.json", {}).get("name") or "") if perfil else ""
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def projetos():
@@ -1502,6 +1522,8 @@ class H(BaseHTTPRequestHandler):
             import previa
             return self._manda(200, {"pecas": previa.lista()})
         try:
+            if u.path == "/api/sistema":
+                return self._manda(200, {"desde": SISTEMA["desde"]})
             if u.path == "/api/estado":
                 return self._manda(200, estado())
             if u.path == "/api/progresso":
@@ -1563,6 +1585,9 @@ class H(BaseHTTPRequestHandler):
             return self._manda(403, {"erro": "negado"})
         u = urllib.parse.urlparse(self.path)
         try:
+            if u.path in ("/api/sistema/reiniciar", "/api/sistema/encerrar"):
+                d = json.loads(self._corpo(teto=10_000) or b"{}")
+                return self._manda(200, sistema(u.path.rsplit("/", 1)[1], bool(d.get("forcar"))))
             if u.path in ("/api/musica", "/api/vozes/clone"):
                 nome = Path(urllib.parse.unquote(self.headers.get("X-Nome") or "")).name
                 if Path(nome).suffix.lower() not in EXT_MUSICA or not re.match(r"^[\w .()\-]{1,120}$", nome):
@@ -1708,6 +1733,25 @@ def _instancia_unica():
         return None
 
 
+# 22/dez: Reiniciar / Encerrar pela tela. Os vídeos rodam em processo próprio e continuam; o estúdio os adota ao voltar.
+SISTEMA = {"srv": None, "acao": "", "desde": time.time()}
+
+
+def sistema(acao, forcar=False):
+    n = sum(1 for j in list(roteirista.JOBS.values()) if j.get("status") == "rodando")
+    if n and not forcar:
+        return {"roteiros": n}                    # roteiro roda dentro do estúdio: parar agora perde o trabalho
+    if acao == "reiniciar":                       # código com erro de digitação não pode derrubar o estúdio
+        for f in sorted(Path(__file__).resolve().parent.glob("*.py")):
+            try:
+                compile(f.read_bytes(), str(f), "exec")
+            except SyntaxError as e:
+                return {"erro": f"não reiniciei: há um erro em {f.name}, linha {e.lineno}. O estúdio segue aberto."}
+    SISTEMA["acao"] = acao
+    threading.Timer(.4, SISTEMA["srv"].shutdown).start()     # depois de responder à tela
+    return {"ok": True}
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser()
@@ -1736,6 +1780,7 @@ def main():
         threading.Thread(target=_aquece, daemon=True).start()    # the voice library opens at once
     porta = porta_livre(a.porta)
     srv = ThreadingHTTPServer(("127.0.0.1", porta), H)
+    SISTEMA["srv"] = srv
     url = f"http://127.0.0.1:{porta}/"
     if not a.sem_fila:
         grava_json(base.DADOS / "estudio.json", {"porta": porta, "pid": os.getpid(), "desde": time.time()})
@@ -1746,6 +1791,14 @@ def main():
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    if SISTEMA["acao"] == "reiniciar":                           # mesmo Terminal, mesmo PID, mesma porta
+        srv.server_close()
+        print("  reiniciando o estúdio...", flush=True)
+        args = [sys.executable, str(Path(__file__).resolve()), "--porta", str(porta), "--sem-abrir"]
+        os.execv(sys.executable, args + (["--sem-fila"] if a.sem_fila else []))
+    if SISTEMA["acao"] == "encerrar":
+        print("  estúdio encerrado. Pode fechar esta janela.", flush=True)
+        os._exit(0)
 
 
 if __name__ == "__main__":
