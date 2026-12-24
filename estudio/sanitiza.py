@@ -17,6 +17,7 @@ MARCA_RX = re.compile(r"\s*\((?:F\d+)(?:\s*[,;/]\s*F\d+)*\)")
 FRASE_RX = re.compile(r"(?<=[.!?…»”\"])\s+(?=\S)")
 # 14/dez: nota em portugues vazada da ficha para a narracao ("..., a data confirmada na ficha.")
 VAZA_RX = re.compile(r",\s*[^,.!?]{0,40}\b(confirmad[oa]s? na ficha|segundo a ficha)\b", re.I)
+ROTULO_RX = re.compile(r"(?m)^(?:Re-?hook|Hook|Payoff|Open loop|CTA)\s*[.:]\s+", re.I)    # 23/dez: jargao de roteiro lido em voz alta
 MIN_SOBRE = 40          # caracteres minimos para considerar sobreposicao na emenda
 
 
@@ -139,6 +140,7 @@ def sanitiza(texto, narravel=True):
     if narravel:
         reg["marcas"] = len(MARCA_RX.findall(t))
         t = espacos(sem_marcas(t))
+        t = ROTULO_RX.sub("", t)
     ps = [p for p in t.split("\n\n") if p.strip()]
 
     # 1) paragrafo identico consecutivo / engolido pelo seguinte / sobreposicao na emenda
@@ -148,6 +150,11 @@ def sanitiza(texto, narravel=True):
             a = out[-1]
             if _n(a) == _n(p):
                 reg["removidos"].append({"tipo": "paragrafo_duplicado", "texto": p})
+                continue
+            fa, fb = [_n(x) for x in frases(a)], [_n(x) for x in frases(p)]   # 23/dez: mesma ponte escrita 2x na virada de capitulo
+            if (len(fa) == len(fb) >= 3 and sum(x == y for x, y in zip(fa, fb)) >= 2 and set(NUM_RX.findall(a)) == set(NUM_RX.findall(p))
+                    and difflib.SequenceMatcher(None, _n(a), _n(p)).ratio() >= 0.88):
+                reg["removidos"].append({"tipo": "paragrafo_quase_identico", "texto": p, "igual_a": a})
                 continue
             if _contido(a, p):
                 reg["removidos"].append({"tipo": "paragrafo_engolido_pelo_seguinte", "texto": a})

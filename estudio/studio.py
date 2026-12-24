@@ -807,6 +807,21 @@ def continuar(ids):
     return {"ok": True, "n": n}
 
 
+def videos_do_roteiro(roteiro_dir):
+    """Roteiros: os videos (na fila ou em projetos/) que sairam deste roteiro. Vazio nunca casa com nada."""
+    if not roteiro_dir:
+        return []
+    at = ativos()
+    out = [{"id": it["id"], "nome": it.get("nome") or "sem nome", "estado": "na fila"}
+           for it in fila_le() if it.get("roteiro_dir") == roteiro_dir and not it.get("continuar")]
+    for f in (base.PROJETOS.glob("*/pedido.json") if base.PROJETOS.exists() else []):
+        slug, pe = f.parent.name, le_json(f, {})
+        if RX_SLUG.match(slug) and pe.get("roteiro_dir") == roteiro_dir:
+            out.append({"id": slug, "nome": pe.get("nome") or slug,
+                        "estado": "rodando agora" if slug in at else ("pronto" if pe.get("entregue") else "não terminado")})
+    return out
+
+
 def excluir(ids, com_output=False):
     """Deletes for good: a waiting script leaves the queue; a project is stopped (if alive) and its folder deleted; its
     delivered MP4 only when com_output is True (the screen asks)."""
@@ -1765,6 +1780,7 @@ def main():
     shorts.liga(_env_chaves)                                      # Shorts: as chaves das IAs vão para o shorts_motor
     roteirista.liga(fila_adiciona, estilos, checar.chaves)        # Roteiros: manda o roteiro pronto para esta fila
     roteirista._ENVIA["atualiza"] = fila_atualiza_roteiro
+    roteirista._ENVIA["videos"], roteirista._ENVIA["excluir"] = videos_do_roteiro, excluir
     if not a.sem_fila:
         trava = _instancia_unica()
         if trava is None:

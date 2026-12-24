@@ -157,6 +157,17 @@ function popup(titulo,corpo){
 function fechaPopup(){const m=$("#rt-modal");if(m&&m.parentNode)m.parentNode.removeChild(m);if(R.audio){try{R.audio.pause()}catch(e){}}}
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape")fechaPopup()});
 const IDIOMAS=["Inglês (EUA)","Inglês (Reino Unido)","Espanhol (Espanha)","Espanhol (México)","Francês (França)","Alemão","Italiano","Português (Brasil)","Português (Portugal)","Holandês","Polonês","Tcheco","Russo","Ucraniano","Turco","Árabe","Hindi","Japonês","Coreano","Chinês (Mandarim)","Indonésio","Vietnamita","Tailandês","Sueco","Grego","Romeno","Húngaro"];
+async function popApagar(dirs){
+  const r=await API("/api/rot/roteiro/videos",{dirs});
+  if(r.erro)return toast(r.erro);
+  const vs=r.videos||[],n=dirs.length,vivo=vs.some(v=>v.estado==="rodando agora");
+  R.apagar=dirs;
+  popup(n>1?`Apagar ${n} roteiros`:"Apagar roteiro",`${vs.length?`<label class="rt-chk"><input type="checkbox" id="rt_ap_video"><span><b>Apagar também o vídeo do meu computador</b> (${vs.length})</span></label>
+     <div class="rt-sub" style="margin:6px 0 10px 26px;line-height:1.7">${vs.map(v=>`${esc(v.nome)} · ${esc(v.estado)}`).join("<br>")}</div>
+     <p class="dica" style="margin:0 0 6px">Marcando, o projeto e o MP4 entregue (com os Shorts dele) são apagados de vez, sem ir para a Lixeira.${vivo?" <b>Há vídeo rodando agora: ele será parado.</b>":""} Sem marcar, só o roteiro sai.</p>`
+    :`<p class="dica" style="margin:0 0 6px">${n>1?"Estes roteiros não têm":"Este roteiro não tem"} vídeo no computador.</p>`}
+   <div class="rt-ctrl" style="display:flex;gap:10px"><button class="bt perigo" data-rt="apagar-ok">🗑 Apagar</button><button class="bt" data-rt="pop-fecha">Cancelar</button></div>`);
+}
 function popAdaptar(dir){
   const h=R.e.historico.find(x=>x.dir===dir)||{};
   const feitos=new Set(R.e.historico.filter(x=>x.adaptado_de===dir).map(x=>(x.idioma||"").toLowerCase()));
@@ -341,9 +352,9 @@ function desenha(){
       <label class="eyebrow">Observações sobre o canal</label><textarea id="rt_a_obs" style="min-height:80px" placeholder="Tom, tipo de narrador, assuntos a evitar">${esc(c.instructions||"")}</textarea>
       <label class="eyebrow">Palavras e clichês proibidos (um por linha)</label><textarea id="rt_a_proib" style="min-height:80px">${esc(c.banned||"")}</textarea>
       <label class="eyebrow">Chamada para ação (CTA)</label><textarea id="rt_a_cta" style="min-height:70px">${esc(c.cta||"")}</textarea>
-      <div class="rt-ctrl"><button class="rt-ouro" data-rt="salvar-aj">Salvar ajustes</button><button class="bt perigo" data-rt="apagar-canal">Apagar este canal</button></div></div>
+      <div class="rt-ctrl"><button class="rt-ouro" data-rt="salvar-aj">Salvar ajustes</button><button class="bt" data-rt="standby" data-id="${c.id}" data-sim="${c.standby?"":"1"}">${c.standby?"▶ Reativar canal":"⏸ Deixar em stand-by"}</button><button class="bt perigo" data-rt="apagar-canal">Apagar este canal</button></div></div>
       <div class="card"><div class="passo"><b>02</b><h2>Vendas (opcional)</h2></div>
-      <p class="dica" style="margin:0 0 6px">Com a venda desligada os roteiros <b>nunca vendem</b>, mesmo que a referência venda. Com ela ligada (ou o lote marcado), a oferta entra quando a história fala de um problema: a copy <b>pega essa dor, aperta nela e apresenta o seu produto como a solução</b>, chamando para o link. Sai também um arquivo <em>CTAs de venda</em> com cada uma. A IA usa <b>somente</b> o que estiver escrito abaixo; quanto mais detalhada a dor, mais forte a copy.</p>
+      <p class="dica" style="margin:0 0 6px">Com a venda desligada os roteiros <b>nunca vendem</b>, mesmo que a referência venda. Com ela ligada (ou o lote marcado), o roteiro leva no máximo <b>2 vendas</b> (uma curta no meio e a principal no fim) e <b>1 pedido de inscrição</b>. A venda parte da necessidade do público e liga pela falta de um plano simples, sem prometer resolver o problema do vídeo. A IA usa <b>somente</b> o que estiver escrito abaixo. Sai também um arquivo <b>CTAs de venda</b>.</p>
       <label class="rt-chk" style="margin:0 0 10px"><input type="checkbox" id="rt_v_ativa" ${(c.venda||{}).ativa==="1"?"checked":""}><span><b>Venda ligada neste canal</b> <span class="rt-sub">(ligada: todo roteiro novo já sai com as CTAs. Vale depois de clicar em Salvar oferta)</span></span></label>
       ${(()=>{const v=c.venda||{};const f=(k,l,ph,t,val=v[k]||"")=>`<label class="eyebrow">${l}</label>${t?`<textarea id="rt_v_${k}" style="min-height:64px" placeholder="${ph}">${esc(val)}</textarea>`:`<input type="text" id="rt_v_${k}" value="${esc(val)}" placeholder="${ph}">`}`;
        const oque=[...new Set([v.descricao,v.promessa].map(x=>(x||"").trim()).filter(Boolean))].join("\n");   // ofertas antigas tinham 2 campos
@@ -394,7 +405,7 @@ function desenha(){
             <button class="bt" id="rt_qr_modal_copy" style="padding:10px 24px;font-size:14px">Copiar config</button>
           </div>
         </div>
-        <div class="rt-ctrl"><button class="rt-ouro" data-rt="salvar-aj">Salvar ajustes</button><button class="bt perigo" data-rt="apagar-canal">Apagar este canal</button></div></div>`;
+        <div class="rt-ctrl"><button class="rt-ouro" data-rt="salvar-aj">Salvar ajustes</button><button class="bt" data-rt="standby" data-id="${c.id}" data-sim="${c.standby?"":"1"}">${c.standby?"▶ Reativar canal":"⏸ Deixar em stand-by"}</button><button class="bt perigo" data-rt="apagar-canal">Apagar este canal</button></div></div>`;
   }
   dinamico();
 }
@@ -419,9 +430,12 @@ function dinamico(){
   const e=R.e;
   const home=$("#rt-home");
   if(home&&R.view==="home"){
-    home.innerHTML=e.canais.map(c=>{
+    const cartao=c=>{
       const run=e.jobs.filter(j=>j.canal===c.id&&j.status==="rodando").length,n=e.historico.filter(h=>h.profile===c.id).length,est=nomeEstilo(c.estilo);
-      return `<div class="rt-ch rt-so" data-rt="abrir" data-id="${c.id}" title="${n} roteiro(s) · ${est?"estilo: "+esc(est):"sem estilo de edição"}"><h3>${esc(c.name)}</h3>${est?"":'<small class="rt-sem">⚠ sem estilo</small>'}${run?`<div class="rodando">● ${run} em andamento</div>`:""}</div>`}).join("")+`<div class="rt-ch rt-novo" data-rt="novo">+ Novo canal</div>`;
+      return `<div class="rt-ch rt-so${c.standby?" rt-parado":""}" data-rt="abrir" data-id="${c.id}" title="${n} roteiro(s) · ${est?"estilo: "+esc(est):"sem estilo de edição"}"><button class="rt-sb" data-rt="standby" data-id="${c.id}" data-sim="${c.standby?"":"1"}" title="${c.standby?"Voltar a usar este canal":"Deixar em stand-by (nada é apagado)"}">${c.standby?"▶ Reativar":"⏸"}</button><h3>${esc(c.name)}</h3>${est?"":'<small class="rt-sem">⚠ sem estilo</small>'}${run?`<div class="rodando">● ${run} em andamento</div>`:""}</div>`};
+    const ativos=e.canais.filter(c=>!c.standby),parados=e.canais.filter(c=>c.standby);
+    home.innerHTML=ativos.map(cartao).join("")+`<div class="rt-ch rt-novo" data-rt="novo">+ Novo canal</div>`+
+      (parados.length?`<button class="bt rt-sb-titulo" data-rt="ver-standby">⏸ Em stand-by (${parados.length}) ${R.verStandby?"▴":"▾"}</button>${R.verStandby?parados.map(cartao).join(""):""}`:"");
   }
   if(R.view==="canal"||pagAtual()==="roteiros/andamento"){
     const c=R.view==="canal"?canal():null,f=x=>!c||x===c.id;
@@ -682,13 +696,20 @@ document.addEventListener("click",async ev=>{
     if(r&&r.erro){toast(r.erro);return}
     fechaPopup();toast(aj?"Ajustando o roteiro ao novo título… acompanhe em Trabalhos.":"Título salvo.");await poll();return desenha();
   }
-  if(a==="apagar"){if(confirm("Apagar este roteiro?")){await API("/api/rot/roteiro/apagar",{dir:d.dir});poll()}return}
+  if(a==="ver-standby"){R.verStandby=!R.verStandby;return dinamico()}
+  if(a==="standby"){const r=await API("/api/rot/canal/standby",{id:d.id,sim:!!d.sim});if(r.erro)return toast(r.erro);
+    toast(d.sim?"Canal em stand-by. Nada foi apagado.":"Canal de volta.");await poll();return R.view==="canal"?desenha():dinamico()}
+  if(a==="apagar")return popApagar([d.dir]);
+  if(a==="apagar-ok"){
+    const dirs=R.apagar||[],video=!!($("#rt_ap_video")||{}).checked;R.apagar=null;fechaPopup();
+    let erro="",n=0;
+    for(const dir of dirs){const r=await API("/api/rot/roteiro/apagar",{dir,video});if(r.erro)erro=r.erro;else n++}
+    toast(erro||`${n} roteiro${n===1?"":"s"} apagado${n===1?"":"s"}${video?" com o vídeo":""}.`);await poll();return desenha();
+  }
   if(a==="apagar-selecionados"){
     const sel=[...$$(".rt_hist_sel:checked")].map(x=>x.dataset.dir);
     if(!sel.length)return toast("Nenhum roteiro selecionado.");
-    if(!confirm(`Apagar ${sel.length} roteiro${sel.length>1?"s":""}?`))return;
-    for(const dir of sel)await API("/api/rot/roteiro/apagar",{dir});
-    toast(`${sel.length} roteiro${sel.length>1?"s":""} apagado${sel.length>1?"s":""}.`);await poll();return desenha();
+    return popApagar(sel);
   }
   if(a==="preset"){await API("/api/rot/preset",{id:d.id});return poll()}
   if(a==="salvar-roles"){const roles={};$$("[data-role]").forEach(i=>roles[i.dataset.role]=i.value);await API("/api/rot/roles",{roles});toast("Salvo.");return poll()}

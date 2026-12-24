@@ -626,6 +626,14 @@ b,strong{font-weight:600}
 #bt-tema:hover,#bt-hist:hover,.lado-bt:hover{background:var(--hover);color:var(--tx);border:0}
 #bt-tema svg,#bt-hist svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .cab .acoes #bt-hist + #bt-tema{margin-left:-6px}
+#and-log{height:auto;max-height:340px;white-space:normal;font-family:var(--ui);font-size:13px;color:var(--tx2);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#and-log .rg-agora{display:flex;align-items:center;gap:8px;font-size:14px}
+#and-log .rg-agora i{width:8px;height:8px;border-radius:50%;background:var(--gold);flex:none;animation:rgp 1.4s ease-in-out infinite}
+#and-log .rg-agora b{color:var(--tx);font-weight:600}
+#and-log .rg-agora span{margin-left:auto;color:var(--gold);white-space:nowrap}
+#and-log .rg-sinal{font-size:11.5px;color:var(--tx3);margin:3px 0 10px 16px;overflow-wrap:anywhere}
+#and-log .rg-item{display:flex;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+@keyframes rgp{50%{opacity:.3}}
 </style>
 </head>
 <body>
@@ -1999,6 +2007,8 @@ function andamentoRender(){
   if(!j){ $("#and-det-nome").textContent="Andamento"; $("#and-etapas").innerHTML=""; $("#and-log").textContent=""; return; }
   $("#and-det-nome").textContent=j.nome; $("#and-det-estado").textContent=EST_JOB[j.estado];
   $("#and-relogio").innerHTML=`${j.min||"00:00"}<small>tempo de run</small>`; $("#and-barra").style.width=j.pct+"%";
+  if(j.tipo==="projeto" && $("#and-log").dataset.job===j.id) return;   // o detalhe real já está na tela: não apagar
+  $("#and-log").dataset.job="";
   const at=ETAPAS.findIndex(e=>e[0]===j.etapa);
   $("#and-etapa").textContent = j.estado==="fila" ? `na fila · ${posFila(j)}º` : (ETAPAS[at]||["","aguardando"])[1].toLowerCase();
   $("#and-etapas").innerHTML=ETAPAS.map(([k,n],i)=>`<li class="${at<0?"":i<at?"feito":i===at?(j.estado==="rodando"?"rodando":""):""}"><span class="pt"></span><span class="nome">${n}${k==="render"&&i===at&&j.det?` <span class="motor">${j.det}</span>`:""}</span><span class="t"></span></li>`).join("");
@@ -2355,7 +2365,24 @@ async function detalheReal(){
     const anda = cls==="rodando" && (p.andando||{})[k] ? esc(p.andando[k]) : "";
     return `<li class="${cls}"><span class="pt"></span><span class="nome">${n}${extra}</span><span class="t">${anda}</span></li>`; }).join("");
   $("#and-etapa").textContent = p.esperando ? "esperando o render" : ((ETAPAS.find(e=>e[0]===p.etapa)||["","—"])[1]).toLowerCase();
-  $("#and-log").innerHTML = (p.log||[]).map(l=>l.startsWith("⚠") ? `<b>⚠</b> ${esc(l.slice(2))}` : /^(última atividade|escolha:)/.test(l) ? `<b>●</b> ${esc(l)}` : `<b>✓</b> ${esc(l)}`).join("\n") + (p.erro ? `\n<b>⚠</b> ${esc(p.erro)}` : ""); }
+  registroRender(p, j.id); }
+const AGORA_TXT = {voz:"Gravando a narração", plano:"A IA está planejando as cenas", busca:"Procurando filmagens e fotos",
+  downloads:"Baixando filmagens e fotos", escolha:"A IA está escolhendo as melhores tomadas", roteiro:"Montando as cenas",
+  imagens:"Gerando as imagens de IA", render:"Desenhando o vídeo, cena por cena", revisao:"Revisando o vídeo", mixagem:"Juntando voz, efeitos e música"};
+function registroRender(p, id){
+  const linhas = p.log||[], vivo = linhas.find(l=>/^(última atividade|⚠ sem novidade)/.test(l)) || "";
+  const [quando, ...resto] = vivo.split(" · ");
+  const feitos = linhas.filter(l=>l!==vivo);
+  const aviso = vivo.startsWith("⚠");
+  let h = "";
+  if(p.erro) h += `<div class="rg-agora erro"><b>Parou</b><span>${esc(p.erro)}</span></div>`;
+  else if(p.rodando) h += `<div class="rg-agora${aviso?" erro":""}"><i></i><b>${p.esperando?"Esperando a vez de renderizar":AGORA_TXT[p.etapa]||"Trabalhando"}</b>`
+      + `<span>${esc((p.andando||{})[p.etapa]||"")}</span></div>`
+      + (vivo ? `<div class="rg-sinal">${esc(aviso ? quando.slice(2) : quando.replace("última atividade","sinal de vida"))}${resto.length?" · "+esc(resto.join(" · ")):""}</div>` : "");
+  h += feitos.map(l=>`<div class="rg-item"><b>${l.startsWith("⚠")?"⚠":"✓"}</b>${esc(l.replace(/^⚠ /,""))}</div>`).join("");
+  const box = $("#and-log"), y = box.scrollTop;
+  if(box.dataset.h !== h || box.dataset.job !== id){ box.innerHTML = h; box.dataset.h = h; box.scrollTop = box.dataset.job===id ? y : 0; }
+  box.dataset.job = id; }
 function prontoRender(){
   const card = [...document.querySelectorAll('[data-pag="estudio/andamento"] .card')].find(c=>/Vídeo pronto/.test(c.textContent));
   if(!card) return; const p = PRONTOS[0];

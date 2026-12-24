@@ -748,6 +748,8 @@ def main():
         f = SEG / f"{i:02d}_sfx.json"
         if f.exists():
             ev += [[starts[i] + t, n, x] for n, t, x in json.loads(f.read_text(encoding="utf-8"))]
+    if os.environ.get("DG_SOM_ABERTURA") != "1":    # 22/dez: nenhum efeito na abertura (todo video comecava igual)
+        ev = [e for e in ev if e[0] >= 3.0]
     log(f"  sfx: {sfx_lib.mix(ev, float(vd), JOB / 'sfx.wav')} sons")
     ins, bed, mx = [], "", "[v][s]amix=inputs=2"
     if MUSICA:                                       # the music bed: crossfaded loop, under the voice, breathing

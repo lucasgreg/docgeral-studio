@@ -646,7 +646,7 @@ def _vigia():
         try:
             cfg = M.load_config()
             for c in _lista("profiles"):
-                if _precisa(c, cfg) and not _rodando_canal(c["id"]):
+                if not c.get("standby") and _precisa(c, cfg) and not _rodando_canal(c["id"]):   # stand-by: nao gasta IA
                     _dispara(c["id"], cfg, "Retomando o canal: " + c.get("name", ""))
             if cfg.get("reverificar_depois"):                 # padrao DESLIGADO (gasta IA): so com "reverificar_depois": true em config.json
                 reverifica_pendentes(cfg)
@@ -928,10 +928,38 @@ def enviar(dirn, forcar=False, voz=None):
     return {"ok": True} if ok else {"erro": r.get("erro") or "a produção recusou o roteiro."}
 
 
-def apaga_roteiro(dirn):
+def videos_dos_roteiros(dirs):
+    """Videos ligados a estes roteiros, para a tela perguntar se apaga junto."""
+    ver = _ENVIA.get("videos")
+    out = []
+    for dirn in dirs or []:
+        p = _pasta(dirn)
+        if ver and p and (p / "meta.json").exists():
+            out += ver(p.name)
+    return {"ok": True, "videos": out}
+
+
+def apaga_roteiro(dirn, com_video=False):
     p = _pasta(dirn)
     if p and (p / "meta.json").exists():
+        if com_video:
+            ids = [v["id"] for v in videos_dos_roteiros([dirn])["videos"]]
+            if ids:
+                r = _ENVIA["excluir"](ids, com_output=True)
+                if not r.get("ok"):                              # o roteiro fica: sem ele o video perderia a ligacao
+                    return {"erro": "não consegui apagar o vídeo: " + str(r.get("erro") or "")}
         shutil.rmtree(p)
+    return {"ok": True}
+
+
+def standby_canal(cid, sim):
+    """Canal encostado: sai da lista principal, nada e apagado."""
+    with _CL:
+        c = canal(cid)
+        if not c:
+            return {"erro": "canal não encontrado"}
+        c["standby"] = bool(sim)
+        _salva_canal(c)
     return {"ok": True}
 
 
@@ -1059,7 +1087,11 @@ def handle(metodo, caminho, q, corpo):
     if a == "enviar":
         return enviar(d.get("dir"), bool(d.get("forcar")), d.get("voz"))
     if a == "roteiro/apagar":
-        return apaga_roteiro(d.get("dir"))
+        return apaga_roteiro(d.get("dir"), bool(d.get("video")))
+    if a == "roteiro/videos":
+        return videos_dos_roteiros(d.get("dirs"))
+    if a == "canal/standby":
+        return standby_canal(d.get("id"), d.get("sim"))
     if a == "job/apagar":
         return apaga_job(d.get("id"))
     if a == "job/retry":

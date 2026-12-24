@@ -837,6 +837,8 @@ def build(i, b, ws, s0, dur, words_plan):
             body += P9.selo(s, words_plan, dur) + (P9.wipe() if s.get("wipe") else "")
         film = FX.camadas(i, fx, dur, fita=bool(clip and VHS and not b.get("seq")),
                           crt=bool(velho and clip and fx.get("crt", True)))   # light leak, dust or tape noise, the CRT
+        if i == 0 and os.environ.get("DG_EFEITO_ABERTURA") != "1":   # 22/dez: a primeira imagem entra limpa (todo video comecava igual)
+            body = body.replace("data-a='focus'", "").replace(" data-punch='1'", "", 1)
         return DP.page(body + film + caps + _sons(b, dur), exit=False)
     if k == "cena" and not clip and not b.get("seq") and not imagem_existe(b.get("img")):
         raise FileNotFoundError(f"imagem ausente: {b.get('img')}")   # the engine swaps in a picture that exists

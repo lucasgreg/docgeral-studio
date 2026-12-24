@@ -90,3 +90,10 @@
 .rt-inf{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:8px;border-radius:50%;border:1px solid var(--line2);background:none;color:var(--tx3);font:italic 700 12px/1 Georgia,serif;cursor:pointer;vertical-align:middle}
 .rt-inf:hover,.rt-inf[aria-expanded="true"]{border-color:var(--gold);color:var(--gold);background:var(--hover)}
 .rt-chk .rt-sub.rt-ex{display:none}.rt-chk .rt-sub.rt-ex.aberta{display:block;margin-top:6px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--el2);line-height:1.55;cursor:default}
+
+/* canais em stand-by */
+.rt-ch.rt-so{position:relative}
+.rt-ch .rt-sb{position:absolute;top:8px;right:8px;background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--tx3);font-size:12px;padding:3px 8px;cursor:pointer}
+.rt-ch .rt-sb:hover{border-color:var(--gold);color:var(--gold)}
+.rt-ch.rt-parado{opacity:.65}
+.rt-sb-titulo{grid-column:1/-1;justify-self:start}
