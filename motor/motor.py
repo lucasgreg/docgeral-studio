@@ -582,8 +582,20 @@ def main():
         except OSError:
             pass
     R = carrega_roteiro(os.environ["MOTOR_ROTEIRO"])
+    import doc_pecas, visual_do_estilo                            # 24/dez: o estilo do projeto manda no visual
+    quer = visual_do_estilo.pedido(JOB.parent)
+    if quer and quer not in doc_pecas.THEMES:
+        log(f"  ⛔ PAROU: o estilo pede o visual '{quer}', que o motor não conhece. Nada foi desenhado.")
+        sys.exit(5)
+    if quer:
+        os.environ["DOCGERAL_TEMA"] = quer                        # workers e efeitos sonoros leem daqui
     import doc_engine
     SE = doc_engine
+    visual_do_estilo.anota(JOB, doc_pecas.THEME.get("name") or "")
+    if quer and doc_pecas.THEME.get("name") != quer:
+        log(f"  ⛔ PAROU: o estilo pede o visual '{quer}' e o motor carregou '{doc_pecas.THEME.get('name')}'.")
+        sys.exit(5)
+    log(f"  visual do vídeo: {doc_pecas.THEME.get('name')}")
     SE.use_images(IMG)
     for d in (JOB, IMG, SEG, VOZ):
         d.mkdir(parents=True, exist_ok=True)
@@ -750,6 +762,8 @@ def main():
             ev += [[starts[i] + t, n, x] for n, t, x in json.loads(f.read_text(encoding="utf-8"))]
     if os.environ.get("DG_SOM_ABERTURA") != "1":    # 22/dez: nenhum efeito na abertura (todo video comecava igual)
         ev = [e for e in ev if e[0] >= 3.0]
+    if (os.environ.get("DOCGERAL_TEMA") or "").lower() == "antigo":    # 24/dez: a referência não usa efeitos sonoros
+        ev = []
     log(f"  sfx: {sfx_lib.mix(ev, float(vd), JOB / 'sfx.wav')} sons")
     ins, bed, mx = [], "", "[v][s]amix=inputs=2"
     if MUSICA:                                       # the music bed: crossfaded loop, under the voice, breathing

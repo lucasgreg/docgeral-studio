@@ -78,6 +78,34 @@ def _salva_canal(c):
     _grava(os.path.join(M.DIRS["profiles"], c["id"] + ".json"), c)
 
 
+_TRAVA_NUM = threading.Lock()
+
+
+def _numera(itens):
+    """Numero por canal SEM buracos (1, 2, 3... na ordem de criacao), gravado no meta.json: e o que aparece na lista e no
+    nome do arquivo baixado. Apagou um roteiro, os de depois descem um (24/dez, pedido do dono). Adaptacao leva o numero do pai."""
+    with _TRAVA_NUM:
+        por_dir = {m["dir"]: m for m in itens}
+        antes = {m["dir"]: m.get("num") for m in itens}
+        filhos = [m for m in itens if m.get("adaptado_de") in por_dir]
+        proprios = [m for m in itens if m.get("adaptado_de") not in por_dir]   # adaptacao sem o pai entra na fila normal
+        proprios.sort(key=lambda x: (int(x.get("num") or 10 ** 9), x.get("lote") or x.get("created", 0), x.get("ordem") or 0, x.get("created", 0)))
+        ultimos = {}
+        for m in proprios:
+            c = str(m.get("profile") or "")
+            m["num"] = ultimos[c] = ultimos.get(c, 0) + 1
+        for m in filhos:
+            m["num"] = por_dir[m["adaptado_de"]].get("num")
+        for m in itens:
+            if m.get("num") == antes[m["dir"]]:
+                continue
+            meta = os.path.join(M.DIRS["output"], m["dir"], "meta.json")
+            atual = _le(meta)
+            if isinstance(atual, dict):
+                atual["num"] = m["num"]
+                _grava(meta, atual)
+
+
 def historico():
     out = []
     for f in glob.glob(os.path.join(M.DIRS["output"], "*", "meta.json")):
@@ -85,6 +113,7 @@ def historico():
         if isinstance(m, dict):
             m["dir"] = os.path.basename(os.path.dirname(f))
             out.append(m)
+    _numera(out)
     # lotes mais novos primeiro; dentro do lote, na ORDEM em que voce colou os titulos
     return sorted(out, key=lambda x: (-(x.get("lote") or x.get("created", 0)), x.get("ordem") or 0, -x.get("created", 0)))[:400]
 
@@ -1118,13 +1147,13 @@ def _zip_lote(lote):
     itens = [h for h in historico() if str(h.get("lote") or "").split(".")[0] == str(lote).split(".")[0] and h.get("ordem")]
     if not itens:
         return None
-    itens.sort(key=lambda h: h["ordem"])
+    itens.sort(key=lambda h: h.get("num") or h["ordem"])
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for h in itens:
             f = Path(M.DIRS["output"]) / h["dir"] / "roteiro.txt"
             if f.exists():
-                z.write(f, f"{int(h['ordem']):02d} - {_nome_arquivo(h.get('title', 'roteiro'))}.txt")
+                z.write(f, f"{int(h.get('num') or h['ordem']):02d} - {_nome_arquivo(h.get('title', 'roteiro'))}.txt")
     return buf.getvalue(), "application/zip", {"Content-Disposition": "attachment; filename*=UTF-8''roteiros%20em%20ordem.zip"}
 
 
@@ -1139,8 +1168,8 @@ def arquivo(partes, baixar):
     base = _nome_arquivo(meta.get("title", "roteiro"))
     if meta.get("adaptado_de") and meta.get("idioma"):      # adaptacao: o codigo do idioma na frente do nome do arquivo
         base = f"{(iso_idioma(meta['idioma']) or 'xx').upper()} - {base}"
-    elif meta.get("ordem"):                   # so no NOME DO ARQUIVO baixado; o titulo e o texto seguem sem numero
-        base = f"{int(meta['ordem']):02d} - {base}"
+    if meta.get("num"):                       # so no NOME DO ARQUIVO baixado; o titulo e o texto seguem sem numero
+        base = f"{int(meta['num']):02d} - {base}"
     if partes[0] == "zip":
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

@@ -2975,6 +2975,7 @@ Idioma/publico: {p.get('language', '')} / {p.get('audience', '')}
  "perspectiva" = julgamento, gosto, estilo, aparencia, conselho, habito, erro, ideia ou sensacao ("sapatos que fazem parecer rica", "habitos de quem envelhece bem", "erros na cozinha"): ninguem comprova, e a curadoria do canal.
  "factual" = cada item precisa ser verdadeiro no mundo real (lugares, aldeias, acontecimentos, recordes, pessoas, historia, leis, numeros, "o que X estranhou em Y").
  Na duvida, "factual".
+No "criterio" deixe de fora o angulo de publico do titulo (idade, "clientes acima de 50/60", "aposentados"): e ponto de vista do canal, nao exigencia de cada item. Fica so a acao verificavel.
 JSON: {{"lista": true|false, "n": 0, "natureza": "factual|perspectiva", "tipo_do_item": "...", "criterio": "em 1 frase"}}""", cfg, "natureza", log)
         return d if isinstance(d, dict) else {}
     except Exception as e:                             # noqa: BLE001
@@ -3068,7 +3069,8 @@ Primeiro decida: o titulo promete uma LISTA de N itens distintos que o video vai
 LINHA 1 (JSON): {{"cabecalho": true, "lista": true|false, "n": N, "tipo_do_item": "aldeia|cidade|fato|...", "criterio": "o criterio EXATO que o titulo exige de cada item, em 1 frase curta"}}
 Se lista=true, depois, de 6 a 12 CANDIDATOS, UM JSON POR LINHA:
 {{"nome": "nome do item na grafia local/oficial", "aliases": ["outras grafias ou transliteracao"], "cumpre_criterio": "por que cumpre o criterio, com NUMERO ou FATO verificavel", "fontes": [{{"url": "http...", "publication": "...", "excerpt": "trecho da fonte (30-200 chars)"}}], "confianca": "alta|media|baixa"}}
-REGRAS: so itens REAIS e DISTINTOS (nunca dois itens num so); NUNCA um item que claramente nao cumpre o criterio do titulo; cada candidato com pelo menos 1 fonte com URL; use ate 8 buscas; liste tambem os que voce acha provaveis mesmo com confianca 'baixa' (a etapa seguinte pesquisa cada um e descarta os fracos); NAO invente nomes nem fontes. Sem introducao nem conclusao."""
+REGRAS: so itens REAIS e DISTINTOS (nunca dois itens num so); NUNCA um item que claramente nao cumpre o criterio do titulo; cada candidato com pelo menos 1 fonte com URL; use ate 8 buscas; liste tambem os que voce acha provaveis mesmo com confianca 'baixa' (a etapa seguinte pesquisa cada um e descarta os fracos); NAO invente nomes nem fontes. Sem introducao nem conclusao.
+ANGULO DE PUBLICO (idade, "clientes acima de 50/60", "aposentados", "a classe media"): e o PONTO DE VISTA do canal, NAO um criterio a provar. O criterio e so a ACAO verificavel da empresa/item (ex.: "pos o self-checkout e depois voltou atras"); NUNCA exija fonte dizendo que a empresa mirou essa faixa de idade. Recuo PARCIAL (limitar, reduzir, reabrir caixas, testar em algumas lojas) tambem cumpre: diga a extensao real em cumpre_criterio."""
         return call("research", "Pesquisador rigoroso. Use busca na web. Nunca invente: se nao achar, nao liste.", pr, cfg, "research", log)
 
     # candidatos ja achados em tentativas anteriores deste mesmo titulo (a pesquisa so melhora, nunca piora)
@@ -3131,6 +3133,8 @@ REGRAS: so itens REAIS e DISTINTOS (nunca dois itens num so); NUNCA um item que 
                 if not d.get("cabecalho") and d.get("nome"):
                     junta(d)
         log(f"lista do título (rodada {rodada + 1}): {len(cands)} candidatos")
+        if not cands and textos:       # 23/dez: busca vazia deixava zero rastro; agora a resposta crua fica no log
+            log("resposta da busca sem candidatos: " + " ".join(" ".join(textos).split())[:500])
         if cab_ok is False and not cands:
             log("o numero do titulo nao e uma lista: pesquisa normal")
             return [], {}
@@ -4007,7 +4011,10 @@ CURVA DE RETENCAO DESTE VIDEO (crie do zero, a partir DESTA historia; nao e um m
 - Sempre presentes como principios: ritmo, densidade de informacao, identificacao emocional e imprevisibilidade.
 - A duracao muda a distribuicao e a profundidade: toda curiosidade tem recompensa, e o espectador nao passa muito tempo sem algo novo.
 - Todo gancho e toda recompensa saem de um fato da ficha. Sem material, encurte: nunca invente nem repita.
-No JSON, inclua "forma" (1 frase: o desenho desta curva) e, em cada capitulo, "momentos": lista em ordem de {"recurso": "...", "fato_ou_pergunta": "o que concretamente", "paga": "onde e como e respondido"}. "open_loop" e "rehook_end" podem ficar vazios onde a historia nao pedir.
+ABERTURA: o gancho dos primeiros 30 s e SEMPRE forte (e a parte mais importante do video): concreto, saido de um fato da ficha, entendido sem contexto, puxando para a primeira descoberta. O que muda de um video para outro e o MECANISMO (como ele prende), nunca a forca.
+FINAL: escolha o mecanismo que serve a ESTA historia; dar um novo sentido a tudo o que foi mostrado e so uma das possibilidades, nao o padrao.
+Antes de decidir, leia as ABERTURAS E FINAIS ja publicados (se houver) e use mecanismos DIFERENTES deles, principalmente dos 2 mais recentes. Trocar so as palavras nao vale.
+No JSON, inclua "tipo_abertura" e "tipo_final" (o mecanismo escolhido, em poucas palavras, em portugues), "forma" (1 frase: o desenho desta curva) e, em cada capitulo, "momentos": lista em ordem de {"recurso": "...", "fato_ou_pergunta": "o que concretamente", "paga": "onde e como e respondido"}. "open_loop" e "rehook_end" podem ficar vazios onde a historia nao pedir.
 """ + (("FORMAS JA USADAS NESTE CANAL (a deste video tem de ser claramente DIFERENTE na abertura, no desenho e no fecho):\n" + anteriores + "\n") if anteriores else "")
 
 
@@ -4024,6 +4031,29 @@ def formas_anteriores(canal_id, n=6):
             continue
         if txt:
             achou.append("- " + txt[:300])
+        if len(achou) >= n:
+            break
+    return "\n".join(achou)
+
+
+def aberturas_e_finais(canal_id, n=4):
+    """Como os ultimos roteiros do canal comecaram e terminaram (o texto de verdade), para o proximo variar."""
+    achou = []
+    for d in sorted(glob.glob(os.path.join(DIRS["output"], "*")), reverse=True):
+        try:
+            if json.load(open(os.path.join(d, "meta.json"), encoding="utf-8")).get("profile") != canal_id:
+                continue
+            txt = open(os.path.join(d, "roteiro.txt"), encoding="utf-8").read()
+            txt = " ".join(re.sub("⟦CTA⟧.*?⟦/CTA⟧", " ", txt, flags=re.S).split())
+        except (OSError, ValueError, AttributeError):
+            continue
+        try:
+            pl = json.load(open(os.path.join(d, "plano.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            pl = {}
+        tipos = " / ".join(str(pl.get(k) or "") for k in ("tipo_abertura", "tipo_final")).strip(" /")
+        if len(txt) > 600:
+            achou.append(f"- {('[' + tipos[:120] + '] ') if tipos else ''}COMECOU: {txt[:240]} ... TERMINOU: ...{txt[-320:]}")
         if len(achou) >= n:
             break
     return "\n".join(achou)
@@ -4092,7 +4122,7 @@ CRAFT_V2 = """Voce e um roteirista de elite de YouTube. O roteiro sera NARRADO (
 
 O QUE PRENDE O ESPECTADOR (principios, nao formulas):
 - VALOR CEDO E SEMPRE: confirme logo a promessa do titulo e entregue a primeira descoberta relevante cedo. Cada trecho entrega algo concreto (um fato, uma cena, uma explicacao, uma virada); a curiosidade nasce do que foi entregue, nunca de suspense vazio.
-- PROGRESSAO: as revelacoes ficam mais significativas ao longo do video; o fecho pode ressignificar o que ja foi mostrado, em vez de revelar algo escondido o video inteiro.
+- PROGRESSAO: as revelacoes ficam mais significativas ao longo do video; o final e o que ESTA historia pede (veja a direcao), sem revelar algo escondido o video inteiro.
 - CONTEXTO DENTRO DA CENA: explicacao entra quando o espectador precisa dela para entender o que esta acontecendo, nunca em bloco.
 - ESPECIFICIDADE: nomes, numeros, lugares, objetos, datas. Nada generico ("muitas pessoas", "algo incrivel").
 - NATURALIDADE: frases que alguem diria em voz alta no idioma do canal; ritmo variado conforme o momento; pergunta retorica so quando e genuina; sem "mas isso nao e tudo", sem teaser vazio, sem repetir o que ja foi dito, sem resumo no fim de cada capitulo, sem encher linguiça.
@@ -4110,8 +4140,8 @@ HIERARQUIA = """HIERARQUIA DAS INSTRUCOES (quando duas regras discordarem, vale 
 PLANO_V2 = """
 COMO VOCE (DIRETOR CRIATIVO) DEVE USAR O MATERIAL DO CANAL:
 - A ESTRUTURA MESTRE / BLUEPRINT acima e uma BIBLIOTECA de mecanismos que funcionaram nas referencias deste canal, NAO um molde. Escolha os mecanismos que servem a ESTE titulo, a ESTA pesquisa, a este publico e a esta duracao. Percentuais e curvas sao referencia flexivel (exceto no modo FIDELIDADE, em que a estrutura da referencia manda). Nao crie vale de tensao, capitulo de contexto ou suspense prolongado so porque aparecem na referencia; separe o que e marca do canal (voz, humor, tipo de abertura, tipo de payoff) do que foi acidente de um video.
-- Preserve o que torna o canal diferente: voz, registro, humor, tipo de abertura, tipo de payoff, relacao com o espectador.
-- Valor progressivo: a promessa do titulo e confirmada cedo; a primeira descoberta relevante vem logo; cada capitulo entrega algo concreto; as revelacoes crescem; o climax pode ressignificar o que ja foi mostrado. Nunca guarde todo o valor para o fim.
+- Preserve o que torna o canal diferente: voz, registro, humor, relacao com o espectador. O MECANISMO da abertura e do final NAO e marca do canal: muda de video para video.
+- Valor progressivo: a promessa do titulo e confirmada cedo; a primeira descoberta relevante vem logo; cada capitulo entrega algo concreto; as revelacoes crescem. Nunca guarde todo o valor para o fim.
 - Resolva AQUI os conflitos entre estrutura mestre, guia cultural, regras gerais e pedidos do dono (ex.: tom solene x conversacional: diga como equilibrar). O escritor NAO deve resolver conflito criativo sozinho.
 - Extensao: distribua as palavras pela DENSIDADE da ficha e pela importancia narrativa (capitulo com mais fatos e momento forte = mais palavras); a soma deve ficar perto da DURACAO ALVO. Se a pesquisa nao sustenta essa duracao com qualidade, diga em "aviso_extensao" (sem encher).
 
@@ -4121,7 +4151,7 @@ ALEM do JSON pedido acima, inclua (o escritor de cada capitulo so vera o capitul
 - "aviso_extensao": "" ou o motivo de a pesquisa nao sustentar a duracao.
 E, em CADA capitulo, alem dos campos ja pedidos:
 - "entrega": o valor concreto que o espectador recebe aqui;
-- "momento": o tipo de momento e a intensidade (ex.: "descoberta 6/10", "contexto dentro da cena 4/10", "climax que ressignifica 9/10");
+- "momento": o tipo de momento e a intensidade (ex.: "descoberta 6/10", "contexto dentro da cena 4/10", "escolha na pratica 9/10", "veredito direto 8/10");
 - "revela": o que este capitulo revela (fatos exclusivos dele);
 - "nao_repetir": o que ja foi contado antes e nao volta;
 - "reservado": o que fica para capitulos posteriores (nao antecipar);
@@ -4583,6 +4613,9 @@ Responda SOMENTE com JSON:
         plan_prompt += '- "formato": o formato proprio do capitulo/itens dele; "ideias_proprias": [conselhos, regras e conceitos que SO este capitulo diz].\n'
         if not fid:
             plan_prompt += curva_instr(formas_anteriores(p.get("id")))
+            ult = aberturas_e_finais(p.get("id"))
+            if ult:
+                plan_prompt += "ABERTURAS E FINAIS JA PUBLICADOS NESTE CANAL (do mais novo ao mais antigo; NAO repita o mecanismo nem as frases):\n" + ult + "\n"
         ia_plano = os.environ.get("DG_ROT_PLANO_IA", "claude-cli:sonnet")
         cfg_pl = dict(cfg, roles={**cfg["roles"], "plan": ia_plano})
         sys_pl = "Voce e o DIRETOR CRIATIVO de um canal de YouTube: interpreta o material do canal e decide a direcao de cada video.\n\n" + CRAFT

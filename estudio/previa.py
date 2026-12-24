@@ -16,13 +16,13 @@ import base
 
 RAIZ = base.RAIZ if hasattr(base, "RAIZ") else Path(__file__).resolve().parent.parent
 PASTA = base.DADOS / "previa"
-TEMAS = ("dia", "grafite", "noite", "dossie", "casofile", "arquivo", "natureza", "ciencia")
+TEMAS = ("dia", "grafite", "noite", "dossie", "casofile", "antigo", "arquivo", "natureza", "ciencia")
 import os as _os
 _os.environ.setdefault("CADERNO_LANG", "pt")            # the gallery speaks the student's language (a video uses its own)
 MAO = {"K10", "K16", "K18", "K20", "K60", "K61"}                     # placed by hand on a picture: the plan never uses them
 DUR = 5.5
 _LOCK = threading.Lock()                               # doc_pecas keeps the look in globals: one page at a time
-NOVOS = {"K78", "K79", "K80", "K81", "K82", "K83", "K84", "K85", "K86", "K87", "K88", "K89", "K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77", "K60", "K40", "K41", "K42", "K43", "K44", "K45", "K46", "K47", "K48", "K49", "K50", "K51", "K53"}
+NOVOS = {"K91", "K92", "K93", "K94", "K78", "K79", "K80", "K81", "K82", "K83", "K84", "K85", "K86", "K87", "K88", "K89", "K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77", "K60", "K40", "K41", "K42", "K43", "K44", "K45", "K46", "K47", "K48", "K49", "K50", "K51", "K53"}
 EXEMPLO = {                                            # the new ones speak Portuguese, with the car test's own figures
     "K40": {"kicker": "NÚMERO", "n": "7", "name": "BYD DOLPHIN MINI", "sub": "69 MIL UNIDADES ATÉ OUTUBRO", "img": "@"},
     "K41": {"img": "@", "kicker": "EMPLACAMENTOS EM 2026", "value": "142.291", "sub": "JANEIRO A OUTUBRO"},
@@ -293,6 +293,38 @@ CENAS3D = {"aviao": {"objeto": "aviao", "acao": "decolar", "ambiente": "pista", 
            "helicoptero": {"objeto": "helicoptero", "acao": "cair", "ambiente": "cidade", "camera": "fixa"},
            "carro": {"objeto": "carro", "acao": "passar", "ambiente": "cidade", "camera": "segue"},
            "moeda": {"objeto": "moeda", "acao": "orbitar", "ambiente": "espaco", "camera": "orbita"}}
+
+
+def antigo(modo="abre"):
+    """How the 'Arquivo Antigo' look shows a picture: the same scene code as the video, over the sample photos."""
+    import doc_engine as E
+    import doc_pecas as P
+    import webdoc_assets as WA
+    with _LOCK:
+        if PASTA not in WA.IMG_DIRS:
+            WA.IMG_DIRS.insert(0, PASTA)
+        antes = P.THEME.get("name", "dia")
+        P.set_theme("antigo")
+        P.LOC = "pt-BR"
+        leg_antes, E.LEGENDAS = E.LEGENDAS, False       # o visual não tem legenda
+        try:
+            fotos = sorted(p.stem for p in PASTA.glob("amostra_*.png"))[:3] or ["doc_mesa_road"]
+            ws = [(w, round(.4 + k * .5, 2), round(.4 + k * .5 + .4, 2)) for k, w in enumerate(["um", "carro", "na", "estrada", "antiga", "aqui"])]
+            dur = 7.0
+            b = {"k": "cena", "img": fotos[-1]}
+            if modo == "moldura":
+                b = {"k": "cena", "seq": [{"img": f} for f in fotos]}
+            elif modo == "luz":
+                b["foco"] = [{"palavra": "carro", "x": .35, "y": .6, "r": .13}, {"palavra": "antiga", "x": .72, "y": .35, "r": .11}]
+            elif modo == "titulo":
+                b["titulo"] = ["O Título do Vídeo", ""]
+            html = E.build(0 if modo == "abre" else 1, b, ws, 0.0, dur, [[w, t] for w, t, _ in ws])
+        finally:
+            E.LEGENDAS = leg_antes
+            P.set_theme(antes)
+    html = html.replace(RAIZ.resolve().as_uri() + "/", "/previa/arq/")
+    parado = {"titulo": 1.6, "luz": 4.5, "abre": 6.0}.get(modo, 3.5)
+    return html.replace("</body>", (TOCA % dur).replace("F(D*.72)", f"F({parado})") + "</body>")
 
 
 def cena3d(nome="aviao", tema="dia"):

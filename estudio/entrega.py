@@ -132,7 +132,8 @@ def entregar(slug, log=print):
             return True, pe["entregue"]
         mp4 = pasta / f"{slug}.mp4"
         voz = job / "voz.wav"
-        motivo = confere(mp4, _duracao(voz) if voz.exists() else 0.0)
+        import visual_do_estilo
+        motivo = visual_do_estilo.confere(pasta) or confere(mp4, _duracao(voz) if voz.exists() else 0.0)
         if motivo:
             pe["erro_entrega"] = motivo
             _grava(pasta / "pedido.json", pe)

@@ -478,6 +478,8 @@ pre.exemplo{background:var(--log);border:1px solid var(--line);border-radius:10p
 .mini-barra{width:120px;height:4px;background:var(--el2);border-radius:4px;overflow:hidden;flex:0 0 120px}
 .mini-barra i{display:block;height:100%;background:var(--ouro)}
 .job .num{width:38px;text-align:right}
+.job .bt.estrela{flex:none;width:36px;padding-left:0;padding-right:0;justify-content:center;text-align:center;font-size:16px;line-height:1;letter-spacing:0}
+.job .bt.estrela.on{color:var(--gold);border-color:var(--gold)}
 .fundo-conf{position:fixed;inset:0;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);z-index:90;display:none;
   align-items:center;justify-content:center;padding:16px}
 .fundo-conf.ativo{display:flex}
@@ -1132,7 +1134,7 @@ b,strong{font-weight:600}
             <span class="eyebrow">Cortes paralelos no render</span>
             <div class="opcoes-ia" style="margin-top:10px">
               <button type="button" class="opcao" data-cortes_paralelo="3"><b>3 (padrão antigo)</b><small>Compatibilidade máxima, mais lento.</small></button>
-              <button type="button" class="opcao" data-cortes_paralelo="6" style="background:#2ECC71"><b>6 · RÁPIDO</b> <span class="novo">RECOMENDADO</span><small>O dobro de velocidade nos cortes. Requer GPU moderna (GeForce 10+ / Radeon RX 5000+ / Apple Silicon).</small></button>
+              <button type="button" class="opcao" data-cortes_paralelo="6"><b>6 · RÁPIDO</b> <span class="novo">RECOMENDADO</span><small>O dobro de velocidade nos cortes. Requer GPU moderna (GeForce 10+ / Radeon RX 5000+ / Apple Silicon).</small></button>
             </div>
           </div>
           <div class="escolha-ia sanfona" id="escolha-arte" style="margin:14px 0 0">
@@ -1158,14 +1160,13 @@ b,strong{font-weight:600}
             </button>
             <span class="eyebrow so-aberta" style="display:block;margin-top:12px">ou escolha você mesmo</span>
             <div class="opcoes-ia tres linhas">
+              <button type="button" class="opcao" data-tema="antigo"><div class="prev"><iframe data-src="/previa/peca/K91?tema=antigo"></iframe></div><b>Arquivo Antigo</b> <span class="novo">NOVO</span><small>Documentário de época: preto e branco, fotos emolduradas, luz no detalhe, documento grifado, mapa antigo</small></button>
               <button type="button" class="opcao" data-tema="casofile"><div class="prev"><iframe data-src="/previa/peca/K80?tema=casofile"></iframe></div><b>Caso Real</b> <span class="novo">NOVO</span><small>True crime e histórias reais: dourado e vermelho, palavras-chave marcadas, fichas, dinheiro em 3D, pessoa recortada, satélite inclinado.</small></button>
               <button type="button" class="opcao" data-tema="dossie"><div class="prev"><iframe data-src="/previa/peca/K71?tema=dossie"></iframe></div><b>Dossiê</b> <span class="novo">NOVO</span><small>Documentário investigativo: grafite e vermelho, etiquetas de papel, fichas de procurado, quadro de evidências, documentos, reconstruções. Crime, cartel, guerra, casos.</small></button>
               <button type="button" class="opcao" data-tema="arquivo"><div class="prev"><iframe data-src="/previa/peca/K22?tema=arquivo"></iframe></div><b>Histórico</b> <span class="novo">NOVO</span><small>Sépia, papel antigo, dourado. Impérios, guerras antigas, biografias, séculos passados.</small></button>
               <button type="button" class="opcao" data-tema="natureza"><div class="prev"><iframe data-src="/previa/peca/K41?tema=natureza"></iframe></div><b>Natureza</b> <span class="novo">NOVO</span><small>Cores vivas e limpas, verde. Animais, oceanos, planeta, viagem, comida.</small></button>
               <button type="button" class="opcao" data-tema="ciencia"><div class="prev"><iframe data-src="/previa/peca/K48?tema=ciencia"></iframe></div><b>Ciência</b> <span class="novo">NOVO</span><small>Azul profundo e ciano. Universo, física, medicina, invenções, tecnologia, futuro.</small></button>
-              <button type="button" class="opcao" data-tema="grafite"><div class="prev"><iframe data-src="/previa/peca/K41?tema=grafite"></iframe></div><b>Grafite</b><small>Fundo grafite, destaque laranja, letra condensada. Ranking, dado no canto e frases sobre a filmagem. Ótimo para listas e números.</small></button>
-              <button type="button" class="opcao" data-tema="dia"><div class="prev"><iframe data-src="/previa/peca/K11?tema=dia"></iframe></div><b>Dia</b><small>Fotos coloridas e gráficos em papel claro (como sempre).</small></button>
-              <button type="button" class="opcao" data-tema="noite"><div class="prev"><iframe data-src="/previa/peca/K3?tema=noite"></iframe></div><b>Noite</b><small>Mais escuro, fotos antigas em preto e branco. Para mistério e temas sombrios.</small></button>
+              <button type="button" class="opcao" data-tema="grafite"><div class="prev"><iframe data-src="/previa/peca/K41?tema=grafite"></iframe></div><b>Padrão</b><small>Para qualquer assunto: filmagem colorida, fundo grafite e destaque laranja. Ranking, números e frases sobre a filmagem.</small></button>
             </div>
           </div>
           <p class="dica" style="margin:8px 0 0">Passe o mouse para ver animando. <button class="bt pq" data-ir="edicao/galeria">Ver todos na Galeria</button></p>
@@ -1191,15 +1192,23 @@ b,strong{font-weight:600}
       <p class="dica" style="margin-top:4px"><b>Passe o mouse</b> num exemplo para ver a animação de verdade (é o mesmo motor que faz o vídeo). <b>Clique</b> para ver grande. Troque o visual e veja tudo mudar de cor e de letra.</p>
       <div id="gal-cores" style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 4px;align-items:center"></div>
       <div class="opcoes-ia tres" id="gal-tema" style="max-width:1100px;grid-template-columns:repeat(4,1fr)">
-        <button type="button" class="opcao" data-gtema="grafite"><b>Grafite</b><small>grafite + laranja · listas e números</small></button>
-        <button type="button" class="opcao" data-gtema="dia"><b>Dia</b><small>cores vivas, gráficos em papel</small></button>
-        <button type="button" class="opcao" data-gtema="noite"><b>Noite</b><small>escuro, preto e branco · mistério</small></button>
+        <button type="button" class="opcao" data-gtema="grafite"><b>Padrão</b><small>qualquer assunto · listas e números</small></button>
+        <button type="button" class="opcao" data-gtema="antigo"><b>Arquivo Antigo</b><small>época · preto e branco</small></button>
         <button type="button" class="opcao" data-gtema="casofile"><b>Caso Real</b><small>true crime · dourado + vermelho</small></button>
         <button type="button" class="opcao" data-gtema="dossie"><b>Dossiê</b><small>investigativo · grafite + vermelho</small></button>
         <button type="button" class="opcao" data-gtema="arquivo"><b>Histórico</b><small>sépia · papel antigo · dourado</small></button>
         <button type="button" class="opcao" data-gtema="natureza"><b>Natureza</b><small>cores vivas · verde</small></button>
         <button type="button" class="opcao" data-gtema="ciencia"><b>Ciência</b><small>azul profundo · ciano</small></button>
       </div>
+    </div>
+    <div class="card" style="margin-top:16px" id="gal-cenas-card">
+      <div class="passo"><b>·</b><h2>Como as fotos aparecem no Arquivo Antigo</h2></div>
+      <div class="gal" id="gal-cenas"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="passo"><b>·</b><h2 id="gal-titulo">Gráficos e textos na tela</h2></div>
+      <p class="dica" style="margin-top:4px">A IA escolhe sozinha, em cada trecho, o gráfico que combina com o que a narração diz. Os marcados <span class="novo">NOVO</span> são os do estilo de lista (ranking, dado no canto, frase em caixa) e a <b>Tela de impacto</b> (só a frase, para os momentos marcantes).</p>
+      <div class="gal" id="gal-pecas"></div>
     </div>
     <div class="card" style="margin-top:16px">
       <div class="passo"><b>·</b><h2>Reconstruções 2D (o diretor monta qualquer uma)</h2></div>
@@ -1214,11 +1223,6 @@ b,strong{font-weight:600}
     <div class="card" style="margin-top:16px">
       <div class="passo"><b>·</b><h2>Efeitos de filme</h2></div>
       <div class="gal" id="gal-efeitos"></div>
-    </div>
-    <div class="card" style="margin-top:16px">
-      <div class="passo"><b>·</b><h2>Gráficos e textos na tela</h2></div>
-      <p class="dica" style="margin-top:4px">A IA escolhe sozinha, em cada trecho, o gráfico que combina com o que a narração diz. Os marcados <span class="novo">NOVO</span> são os do estilo de lista (ranking, dado no canto, frase em caixa) e a <b>Tela de impacto</b> (só a frase, para os momentos marcantes).</p>
-      <div class="gal" id="gal-pecas"></div>
     </div>
   </section>
   <div class="modal-prev" id="modal-prev"><div class="prev" style="width:min(1280px,94vw)"></div></div>
@@ -1694,7 +1698,7 @@ function tracos(o){ const L=[["youtube","YouTube"],["fotos","Fotos reais"],["est
     + (o.legenda==="nao"?`<span>✕ Legenda</span>`:"")
     + (o.transicao&&o.transicao!=="corte"?`<span>✓ Transição ${({flash:"flash",zoom:"zoom",misto:"mista"})[o.transicao]}</span>`:"")
     + (o.ritmo&&o.ritmo!=="equilibrado"?`<span>✓ Ritmo ${({simples:"Simples",intenso:"Intenso"})[o.ritmo]}</span>`:"")
-    + `<span>✓ Visual ${({auto:"automático",dia:"Dia",grafite:"Grafite",noite:"Noite",dossie:"Dossiê",casofile:"Caso Real",arquivo:"Histórico",natureza:"Natureza",ciencia:"Ciência"})[o.tema]||"automático"}</span>`
+    + `<span>✓ Visual ${({auto:"automático",grafite:"Padrão",dossie:"Dossiê",casofile:"Caso Real",antigo:"Arquivo Antigo",arquivo:"Histórico",natureza:"Natureza",ciencia:"Ciência"})[o.tema]||"automático"}</span>`
     + ((+o.video_pct<100)?`<span>✓ ${+o.video_pct}% vídeo · ${100-o.video_pct}% imagem</span>`:""); }
 function aplicaCanal(id){ CANAL=id; const c=canalPorId(id); VOZ=c.voz; FAIXA=c.musica; guarda("dg3.voz",VOZ);
   MOTOR_VIDEO=c.opts.motor_voz==="darkplanner"?"darkplanner":"fish"; DP_VIDEO={id:c.opts.voz_dp||"",nome:c.opts.voz_dp_nome||""}; FONTE_VOZ=MOTOR_VIDEO==="darkplanner"?"dp":"fish";
@@ -1735,7 +1739,7 @@ function hookRender(c){
       if(c.id===CANAL) $("#resumo-edicao").innerHTML=tracos(c.opts); }; }); }
 const ESCOLHAS={efeitos:{valores:["narrativa","contagem","desligado"], nome:v=>({narrativa:"efeitos de filme pela narrativa",contagem:"efeitos de filme por contagem",desligado:"sem efeitos de filme"})[v]},
   filmagem:{valores:["muita","normal","pouca"], nome:v=>"filmagem "+({muita:"Muita",normal:"Normal",pouca:"Pouca"})[v]},
-  tema:{valores:["auto","dia","grafite","noite","dossie","casofile","arquivo","natureza","ciencia"], nome:v=>"visual "+({auto:"automático (a IA escolhe)",dia:"Dia",grafite:"Grafite",noite:"Noite",dossie:"Dossiê",casofile:"Caso Real",arquivo:"Histórico",natureza:"Natureza",ciencia:"Ciência"})[v]},
+  tema:{valores:["auto","grafite","dossie","casofile","antigo","arquivo","natureza","ciencia"], nome:v=>"visual "+({auto:"automático (a IA escolhe)",grafite:"Padrão",dossie:"Dossiê",antigo:"Arquivo Antigo",casofile:"Caso Real",arquivo:"Histórico",natureza:"Natureza",ciencia:"Ciência"})[v]},
   ritmo:{valores:["equilibrado","simples","intenso"], nome:v=>"ritmo "+({simples:"Simples",equilibrado:"Equilibrado",intenso:"Intenso"})[v]},
   diretor:{valores:["deepseek","claude"], nome:v=>"diretor de edição: "+({deepseek:"DeepSeek",claude:"Claude"})[v]},
   legenda:{valores:["sim","nao"], nome:v=>v==="nao"?"sem legenda":"com legenda"},
@@ -1810,7 +1814,23 @@ async function galeriaRender(){
               ["whip","Chicote","lugar ou assunto novo"],["glitch","Glitch","tecnologia, erro, segredo"],["foco","Foco","emoção: bordas escurecem"]];
     $("#gal-fx").innerHTML=FX.map(([k,n,d])=>`<div class="cardp" data-fx="${k}"><div class="prev"><iframe loading="lazy" src="/previa/fx/${k}"></iframe></div><b>${n} <span class="novo">NOVO</span></b><small>${d}</small></div>`).join("");
     $$("#gal-fx .cardp").forEach(c=>{ ligaPrev(c, c.querySelector("iframe")); c.onclick=()=>abrePrev(`/previa/fx/${c.dataset.fx}?auto=1`); }); }
-  const ord=[...GAL.filter(p=>p.novo), ...GAL.filter(p=>!p.novo)];
+  // cada visual mostra só o que o vídeo dele usa
+  const antigo = GAL_TEMA==="antigo", caso = GAL_TEMA==="casofile", n = p => +p.k.slice(1);
+  const doVisual = p => antigo ? n(p)>=91 && n(p)<=94 : caso ? p.k==="K75" || (n(p)>=78 && n(p)<=89) : p.k==="K75" || n(p)<78 || n(p)===90;
+  const nomeTema = $(`#gal-tema [data-gtema="${GAL_TEMA}"] b`).textContent;
+  const cartao = id => $("#"+id) && $("#"+id).closest(".card");
+  [["gal-rec", antigo||caso], ["gal-fx", antigo], ["gal-efeitos", antigo]].forEach(([id,some])=>{ const c=cartao(id); if(c) c.style.display=some?"none":""; });
+  $("#gal-cores").style.display = antigo||caso ? "none" : "flex";
+  $("#gal-cenas-card").style.display = antigo ? "" : "none";
+  if(antigo && !$("#gal-cenas").children.length){
+    const CA=[["abre","Abertura","a foto em tela cheia recua para a moldura"],["moldura","Cheia e moldura","alternam a cada imagem"],
+              ["luz","Luz no detalhe","acende o que a narração cita"],["titulo","Título do vídeo","sobre a imagem desfocada"]];
+    $("#gal-cenas").innerHTML=CA.map(([k,t,d])=>`<div class="cardp" data-ca="${k}"><div class="prev"><iframe loading="lazy" src="/previa/antigo/${k}"></iframe></div><b>${t}</b><small>${d}</small></div>`).join("");
+    $$("#gal-cenas .cardp").forEach(c=>{ ligaPrev(c, c.querySelector("iframe")); c.onclick=()=>abrePrev(`/previa/antigo/${c.dataset.ca}?auto=1`); }); }
+  const lista = GAL.filter(doVisual);
+  $("#gal-titulo").textContent = `Gráficos e textos do visual ${nomeTema} (${lista.length})`;
+  const ord = GAL_TEMA==="dossie" ? [...lista.filter(p=>n(p)>=70&&n(p)<=77), ...lista.filter(p=>n(p)<70||n(p)>77)]
+                                  : [...lista.filter(p=>p.novo), ...lista.filter(p=>!p.novo)];
   $("#gal-pecas").innerHTML=ord.map(p=>`<div class="cardp" data-k="${p.k}"><div class="prev"><iframe loading="lazy" src="/previa/peca/${p.k}?tema=${GAL_TEMA}${qc}"></iframe></div>
     <b>${esc(p.nome)}${p.novo?'<span class="novo">NOVO</span>':""}</b><small>${p.k}</small></div>`).join("");
   $$("#gal-pecas .cardp").forEach(c=>{ ligaPrev(c, c.querySelector("iframe")); c.onclick=()=>abrePrev(`/previa/peca/${c.dataset.k}?tema=${GAL_TEMA}${qc}&auto=1`); });
@@ -1993,7 +2013,8 @@ function andamentoRender(){
       <div class="t"><b>${j.nome}.mp4</b><small>${nomeIdioma(j.lang)} · estilo ${j.estilo}</small></div>
       <span class="est-job">${EST_JOB[j.estado]}${j.estado==="fila"?` · ${posFila(j)}º`:""}${j.estado==="parado"&&j.etapa?` em ${(ETAPAS.find(e=>e[0]===j.etapa)||["",""])[1].toLowerCase()}`:""}</span>
       <div class="mini-barra"><i style="width:${j.pct}%"></i></div><span class="num">${j.pct}%</span>
-      <div class="acoes-v">${j.estado==="rodando"||j.estado==="fila"?`<button class="bt pq" data-acao="parar">Parar</button>`:""}
+      <div class="acoes-v"><button class="bt pq estrela${j.prio?" on":""}" data-acao="prio" aria-pressed="${!!j.prio}" aria-label="Prioridade" title="${j.prio?"É o próximo a renderizar (clique para tirar)":"Renderizar este primeiro"}">${j.prio?"★":"☆"}</button>
+        ${j.estado==="rodando"||j.estado==="fila"?`<button class="bt pq" data-acao="parar">Parar</button>`:""}
         ${j.estado==="parado"?`<button class="bt pq" data-acao="continuar">Continuar</button>`:""}
         <button class="bt pq" data-acao="excluir">Excluir</button></div></div>`).join("")
     : `<div class="vazio">Nenhum vídeo em produção. Comece em Novo vídeo ou Em massa.</div>`;
@@ -2017,7 +2038,7 @@ function andamentoRender(){
 $("#and-lista").onclick=e=>{ const linha=e.target.closest("[data-job]"); if(!linha) return; const id=linha.dataset.job;
   const m=e.target.closest("[data-marca]"); if(m){ m.checked?MARCADOS.add(id):MARCADOS.delete(id); andamentoRender(); return; }
   const a=e.target.closest("[data-acao]");
-  if(a){ if(a.dataset.acao==="parar") parar([id]); if(a.dataset.acao==="continuar") continuar([id]); if(a.dataset.acao==="excluir"){ pedeExcluir([id]); return; } andamentoRender(); return; }
+  if(a){ if(a.dataset.acao==="parar") parar([id]); if(a.dataset.acao==="continuar") continuar([id]); if(a.dataset.acao==="prio"){ priorizar(id); return; } if(a.dataset.acao==="excluir"){ pedeExcluir([id]); return; } andamentoRender(); return; }
   JOB_VER=id; andamentoRender(); };
 $("#and-todos").onchange=e=>{ JOBS.forEach(j=>e.target.checked?MARCADOS.add(j.id):MARCADOS.delete(j.id)); andamentoRender(); };
 $$("[data-lote]").forEach(b=>b.onclick=()=>{ const ids=[...MARCADOS]; if(!ids.length){ toast("marque um ou mais vídeos na lista"); return; }
@@ -2267,7 +2288,7 @@ const opcoesDe = c => ({motor_voz:c.opts.motor_voz==="darkplanner"?"darkplanner"
                         efeitos:["narrativa","contagem","desligado"].includes(c.opts.efeitos)?c.opts.efeitos:"narrativa",
                         filmagem:["muita","normal","pouca"].includes(c.opts.filmagem)?c.opts.filmagem:"muita", limpar:c.opts.limpar!==false,
                         video_pct:Number.isFinite(+c.opts.video_pct)?+c.opts.video_pct:100,
-                        tema:["auto","dia","noite","grafite","dossie","casofile","arquivo","natureza","ciencia"].includes(c.opts.tema)?c.opts.tema:"auto",
+                        tema:["auto","grafite","dossie","casofile","antigo","arquivo","natureza","ciencia"].includes(c.opts.tema)?c.opts.tema:"auto",
                         ritmo:["simples","equilibrado","intenso"].includes(c.opts.ritmo)?c.opts.ritmo:"equilibrado",
                         diretor:c.opts.diretor==="claude"?"claude":"deepseek",
                         legenda:c.opts.legenda==="nao"?"nao":"sim",
@@ -2343,12 +2364,15 @@ async function atualizaVideos(){
   const r = await API("/api/videos"); if(r.erro || !r.videos) return;
   const vs = r.videos;
   JOBS.splice(0, JOBS.length, ...vs.filter(v=>v.estado!=="pronto").map(v=>({id:v.id, tipo:v.tipo, nome:v.nome, lang:v.lang||"",
-    estilo:v.estilo||"—", estado: v.estado==="esperando" ? "rodando" : v.estado, esperando: v.estado==="esperando",
+    estilo:v.estilo||"—", prio:!!v.prioridade, estado: v.estado==="esperando" ? "rodando" : v.estado, esperando: v.estado==="esperando",
     canal: v.canal||"", etapa: v.etapa||"", pct: v.pct||0, min: relogio(v.segundos), quando: v.quando, motivo: v.motivo||"", pos: v.pos||0, det:""})));
   PRONTOS.splice(0, PRONTOS.length, ...vs.filter(v=>v.estado==="pronto").map(v=>({id:v.id, nome:v.nome, quando:v.quando, lang:v.lang,
     min: String(v.duracao||"?").replace(".",","), feito: v.feito_em||"", entregue: v.entregue||"", gb: v.gb||0, postado: v.postado||"", roteiro_dir: v.roteiro_dir||"", canal: v.canal||""})));
   if(!JOBS.some(j=>j.id===JOB_VER)) JOB_VER = (JOBS[0]||{}).id;
   andamentoRender(); prontoRender(); }
+async function priorizar(id){ const j=JOBS.find(x=>x.id===id), sim=!(j&&j.prio);
+  const r=await API("/api/prioridade", {id, sim});
+  toast(r.erro ? "⚠ "+r.erro : sim ? "Marcado: este vídeo é o próximo a renderizar" : "Prioridade tirada"); atualizaVideos(); }
 const _andamentoRender0 = andamentoRender;
 andamentoRender = function(){ _andamentoRender0();
   JOBS.forEach(j=>{ if(!j.esperando) return; const e=document.querySelector(`[data-job="${CSS.escape(j.id)}"] .est-job`); if(e) e.textContent=EST_JOB.esperando; });

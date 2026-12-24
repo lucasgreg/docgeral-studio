@@ -49,6 +49,10 @@ THEMES = {
     "casofile": {"bg": "#0A0F11", "bgc": "#142429", "old": "grayscale(1) contrast(1.14) brightness(.9)",
                  "new": "saturate(.66) contrast(1.1) brightness(.9)", "dark": .6, "grain": .16, "vig": .52, "paper": False,
                  "photo": "new", "amb": "#EBB437", "pet": "#F0E9D2", "cor": "#D0252F"},
+    # "antigo" (Mac, 24/dez): the old-archive documentary - all black and white, warm black ground, amber marker (doc_pecas10)
+    "antigo": {"bg": "#16130F", "bgc": "#241F18", "old": "grayscale(1) contrast(1.06) brightness(.96)",
+               "new": "grayscale(1) contrast(1.06) brightness(.96)", "dark": .2, "grain": .11, "vig": .2, "paper": False,
+               "photo": "new", "amb": "#E0A95B", "pet": "#EAE3D2", "cor": "#8E2F22"},
     # Mac (14/nov): more kinds of documentary
     "arquivo": {"bg": "#1C1712", "bgc": "#2C241B", "old": "sepia(.6) contrast(1.08) brightness(.9)",
                 "new": "sepia(.38) saturate(.8) contrast(1.05) brightness(.92)", "dark": .6, "grain": .32, "vig": .58, "paper": True,
@@ -1129,6 +1133,7 @@ import doc_pecas5  # noqa: E402,F401
 import doc_pecas6  # noqa: E402,F401
 import doc_cena3d  # noqa: E402,F401
 import doc_pecas9  # noqa: E402,F401  — round 9 (Mac, 14/dez): the 'Caso Real' look (K78–K89)
+import doc_pecas10  # noqa: E402,F401  — round 10 (Mac, 24/dez): the 'Arquivo Antigo' look (K91–K94)
 import doc_pecas7  # noqa: E402,F401  — round 7 (Mac, 14/nov): the investigative pack (K70–K77)  — the 3D scene engine (three.js), K60  — round 6 (Mac, 14/nov): animated 3D scenes - route, counter, timeline (K50, K51, K53)  — round 5 (Mac, 14/nov): 3D - globe, bars, photo in depth (K47–K49)
 import doc_pecas4  # noqa: E402,F401  — round 4 (Mac, 13/nov): data on screen, graphite + one accent (K40–K45)
 

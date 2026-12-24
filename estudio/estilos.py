@@ -88,6 +88,8 @@ def _limpa(e):
     op["cenas3d"] = "sim" if str((e.get("opcoes") or {}).get("cenas3d") or "").lower() == "sim" else "nao"
     _a = str((e.get("opcoes") or {}).get("arte") or "").lower()
     op["arte"] = _a if _a in ("sim", "leve") else "nao"                 # Mac (14/nov): K90 (full / economic / off)
+    if op.get("tema") in ("dia", "noite"):     # 24/dez: Grafite, Dia e Noite viraram um só ("Padrão")
+        op["tema"] = "grafite"
     op["resolucao"] = "720" if str((e.get("opcoes") or {}).get("resolucao") or "") == "720" else "1080"
     op["cortes_paralelo"] = str((e.get("opcoes") or {}).get("cortes_paralelo") or "6")
     op["movimentos"] = "desligado" if str((e.get("opcoes") or {}).get("movimentos") or "").lower() == "desligado" else "auto"

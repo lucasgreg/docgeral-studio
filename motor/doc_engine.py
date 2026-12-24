@@ -46,6 +46,10 @@ DP.LOC = {"en": "en-US", "es": "es-ES", "pt": "pt-BR"}.get(_L, _L if re.match(r"
 STYLE = ("Bright, natural documentary photograph in full colour: clear daylight, crisp detail, "
          "true-to-life colours, calm composition. "
          "No text, no letters, no logos, no watermark, nobody's face recognisable as a real person. 16:9 landscape. Scene: ")
+if TEMA == "antigo":                                             # 24/dez: the pictures must look old too, not just grey
+    STYLE = ("Authentic black and white archival documentary photograph taken in the period of the scene, early large-format "
+             "camera, natural film grain, soft contrast, period clothing and objects only, nothing modern, candid, not staged. "
+             "No text, no letters, no logos, no watermark, nobody's face recognisable as a real person. 16:9 landscape. Scene: ")
 FALLBACK = base.ASSETS / "img" / "doc_mesa_road.png"
 SFX = True
 CLIPES = os.environ.get("DOCGERAL_CLIPES", "1") != "0"
@@ -740,12 +744,44 @@ def imagem_de_reserva(*candidatos, viz=()):
     return "doc_mesa_road"
 
 
+def _clipe_de_fora(sh):
+    """Filmagem cujo titulo ou canal esta em outro idioma que o da narracao (video em ingles): costuma trazer escrita
+    queimada na imagem, entao nao entra."""
+    if (os.environ.get("CADERNO_LANG") or "")[:2] != "en":
+        return False
+    try:
+        j = json.loads((CLIPS / f"{sh[0]}.source.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return not all(_titulo_no_idioma(str(j.get(k) or "")) for k in ("title", "channel"))
+
+
+def _sem_estrangeiro(b):
+    for it in [b] + list(b.get("seq") or []):
+        shots = _shots(it)
+        if not shots:
+            continue
+        bons = [list(x) for x in shots if not _clipe_de_fora(x)]
+        if len(bons) == len(shots):
+            continue
+        if bons:
+            it["clip"] = bons
+        else:
+            it.pop("clip", None)
+            if it is not b and not it.get("img"):
+                it["img"] = b.get("img") or "?"          # _sem_buraco finds a picture of this video
+    return b
+
+
 def _sem_buraco(b):
     """Mac (14/nov): never a black frame - a cut, a scene or a piece that asks for a picture that is not on disk (an AI
     image that failed) drops that cut, or takes the nearest picture that exists (this block's own variants).
     NÃO usa imagens de vizinhos (podem ser assuntos totalmente diferentes -> ruas aleatórias)."""
     b = json.loads(json.dumps(b))
     viz = [v for v in (b.pop("_viz", None) or []) if isinstance(v, str)]    # os vizinhos do MESMO video
+    b = _sem_estrangeiro(b)
+    if b.get("k") == "cena" and not b.get("seq") and not b.get("clip") and not b.get("img"):
+        b["img"] = imagem_de_reserva(viz=viz)
     seq = b.get("seq")
     if seq:
         bons = [it for it in seq if it.get("clip") or imagem_existe(it.get("img"))]
@@ -777,6 +813,112 @@ def _sem_buraco(b):
 
 
 # ── blocks ───────────────────────────────────────────────────────────────────────────────────────────
+def _titulo_no_idioma(t):
+    """O titulo do video de origem so vai para a tela se estiver no idioma da narracao (um canal brasileiro punha
+    portugues na legenda de um video em ingles). Na duvida fica so o nome do canal."""
+    lg = (os.environ.get("CADERNO_LANG") or "en")[:2].lower()
+    fora = {"de", "do", "da", "no", "na", "um", "uma", "em", "como", "era", "el", "la", "los", "las", "del", "le", "les",
+            "des", "der", "die", "das", "und", "il", "di", "dos", "das", "vida", "passado", "historia"}
+    if lg == "en":
+        return not any(ch.isalpha() and ord(ch) > 127 for ch in t) and not any(w in fora for w in re.findall(r"[a-z]+", t.lower()))
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "estudio"))
+        import idioma
+        return (idioma.local(t) or "")[:2] == lg
+    except Exception:                                            # noqa: BLE001
+        return False
+
+
+def _legenda_antiga(it):
+    """The source line of the old-archive look: "Film: title, channel" or "what it shows · author · archive". Only what is
+    really known about the file; a generated picture says it is generated."""
+    for sh in _shots(it):
+        try:
+            j = json.loads((CLIPS / f"{sh[0]}.source.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        u = str(j.get("url") or "")
+        canal = str(j.get("channel") or "").strip()
+        tit = re.sub(r"\s*[|#(\[].*$", "", str(j.get("title") or "")).strip()[:80]
+        tit = tit if _titulo_no_idioma(tit) else ""
+        canal = canal if _titulo_no_idioma(canal) else ""
+        if "pexels" in u or "pixabay" in u:
+            return f"Film: {canal}" if canal else ""
+        if tit or canal:
+            return "Film: " + ", ".join(x for x in (tit, canal) if x)
+        return ""                                       # sem nada no idioma do video: sem legenda
+    nome = str(it.get("img") or "")
+    for d in WA.IMG_DIRS:
+        try:
+            c = json.loads((Path(d) / "creditos.json").read_text(encoding="utf-8")).get(nome)
+        except (OSError, ValueError, AttributeError):
+            continue
+        if c:
+            tit = re.sub(r"^File:|\.(jpe?g|png|tiff?)$", "", str(c.get("titulo") or ""), flags=re.I).strip()[:80]
+            tit = tit if _titulo_no_idioma(tit) else ""
+            return " · ".join(x for x in (tit, str(c.get("autor") or "").strip()[:50], str(c.get("fonte") or "").strip()) if x)
+    return fonte_da_cena(it)
+
+
+def _cena_antiga(i, b, ws, s0, dur, clip, caps, fx):
+    import doc_pecas10 as P10
+    seq = b.get("seq")
+    itens = seq or [b]
+    cortes = (_cortes_diz(ws, s0, dur, seq) or _cortes(ws, s0, dur, len(seq))) if seq else []
+    limites = [0.0] + cortes
+    corpo = ""
+    pula = -1
+    parada = lambda x: not x.get("clip") and not x.get("foco") and imagem_existe(x.get("img"))          # noqa: E731
+    for j, (it, t0) in enumerate(zip(itens, limites)):
+        t2 = limites[j + 1] if j + 1 < len(limites) else dur
+        if j == pula:
+            continue
+        if (i % 6 == 1 and pula < 0 and j + 1 < len(itens) and (i or j) and parada(it) and parada(itens[j + 1])
+                and it.get("img") != itens[j + 1].get("img")
+                and (limites[j + 2] if j + 2 < len(limites) else dur) - t0 <= 5):           # a pair side by side, now and then
+            pula = j + 1
+            t2 = limites[j + 2] if j + 2 < len(limites) else dur
+            dois = [it["img"], itens[j + 1]["img"]]
+            uma = P10.par([f"src='{DP.pic(n)}'" for n in dois], [P10._aspecto(DP.WA.src(n)) for n in dois], t0, t2,
+                          fonte=_legenda_antiga(it))
+            corpo += (f"<div class='cut' data-t0='{t0:.3f}' data-t2='{t2 if j + 2 < len(itens) else 1e9:.3f}' "
+                      f"style='position:absolute;inset:0;opacity:{1 if t0 <= 0 else 0}'>{uma}</div>")
+            continue
+        shots = it.get("clip")
+        if shots:
+            shots = [tuple(shots)] if isinstance(shots[0], str) else [tuple(s) for s in shots]
+        quadros = clip if not seq else (clip_frames(shots, t2 - t0 + .1) if shots and CLIPES
+                                        and all((CLIPS / f"{s[0]}.mp4").exists() for s in shots) else None)
+        if quadros:
+            d, n = quadros
+            src = f"class='vid' data-v0='{t0:.3f}' data-dir='{d.as_uri()}/' data-n='{n}' src='{(d / '0001.jpg').as_uri()}'"
+            asp = P10._aspecto(d / "0001.jpg")
+        else:
+            if not imagem_existe(it.get("img")):
+                raise FileNotFoundError(f"imagem ausente: {it.get('img')}")
+            src = f"src='{DP.pic(it['img'])}'"
+            asp = P10._aspecto(DP.WA.src(it["img"]))
+        if it.get("foco") and not quadros:
+            modo = "foco"
+        elif i == 0 and j == 0:
+            modo = "cheia"                               # the opening: full screen, a slow push into the face
+        else:                                            # full screen is the rule; the frame is a short visit
+            modo = "cheia"
+            if (i + j) % 3 == 2:
+                modo = "avanca" if t2 - t0 > 2.6 else "moldura"
+        if quadros and modo != "cheia":
+            asp = 4 / 3                                  # framed footage is 4:3, as in the reference
+        uma = P10.vista(src, asp, modo, t0, t2, foco=it.get("foco"), fonte=_legenda_antiga(it), ws=ws, s0=s0, dur=dur,
+                        zf=1.3 if i == 0 and j == 0 else 1.13)
+        corpo += (f"<div class='cut' data-t0='{t0:.3f}' data-t2='{t2 if j + 1 < len(itens) else 1e9:.3f}' "
+                  f"style='position:absolute;inset:0;opacity:{1 if t0 <= 0 else 0}'>{uma}</div>") if len(itens) > 1 else uma
+    if b.get("titulo"):
+        t0t = max(.15, dur - 3.8) if b.get("titulo_fim") else .15
+        corpo += P10.titulo(*b["titulo"], t0=t0t)
+    film = FX.camadas(i, fx, dur)
+    return DP.page(corpo + P10.ANIM + film + caps, exit=False)
+
+
 def build(i, b, ws, s0, dur, words_plan):
     b = _sem_buraco(b)
     plan = {"dur": round(dur, 3), "words": words_plan}
@@ -786,6 +928,8 @@ def build(i, b, ws, s0, dur, words_plan):
     caps = captions(ws, s0, b.get("key")) if LEGENDAS and not b.get("sem_legenda") and (k == "cena" or b.get("cap")) else ""
     fx = FXP.get(i) or {}
     velho = f" {FX.VINTAGE}" if fx.get("vint") else ""          # an aged block: less colour, warmer
+    if k == "cena" and DP.THEME.get("name") == "antigo":      # Mac 24/dez: full / framed / spotlight, all black and white
+        return _cena_antiga(i, b, ws, s0, dur, clip, caps, fx)
     if k == "cena":
         if b.get("seq"):                                        # the hook's fast cuts
             seq = b["seq"]

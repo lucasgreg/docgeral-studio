@@ -138,7 +138,9 @@ AUTO = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K11", "K12", "K13
         "K23", "K24", "K25", "K26", "K27", "K28", "K29", "K30", "K31", "K33", "K34", "K35", "K36",
         "K40", "K41", "K42", "K43", "K44", "K45", "K46", "K47", "K48", "K49", "K50", "K51", "K53",
         "K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77",
-        "K78", "K79", "K80", "K81", "K82", "K83", "K84", "K85", "K86", "K87", "K88", "K89"]
+        "K78", "K79", "K80", "K81", "K82", "K83", "K84", "K85", "K86", "K87", "K88", "K89",
+        "K91", "K92", "K93", "K94"]
+ANTIGO = ["K91", "K92", "K93", "K94"]           # Mac (24/dez): the "Arquivo Antigo" look has these four only
 # Mac (14/dez): the "Caso Real" look has its own catalogue (short, so the plan costs less); other looks never see it
 CASO_REAL = ["K75", "K78", "K79", "K80", "K81", "K82", "K83", "K84", "K85", "K86", "K87", "K88", "K89"]
 # (K60/K61, the 3D scene engine of 14/nov, were taken out on the user's word: "ficou muito ruim")
@@ -165,6 +167,15 @@ DICAS = {
     "K88": "a person cut out of their photo beside 1-2 giant words (palavras, e.g. a family or organisation name) and a short "
            "marked caption (legendas = 1 phrase of the block); img = @the person, bg = @a scene",
     "K89": "two portraits side by side: titulo, retratos = [[img, name, 2-4 words], [img, name, 2-4 words]]",
+    "K91": "a TYPEWRITTEN TRANSCRIPTION with an amber marker: trecho = 20-60 words copied EXACTLY from this block (and the next), "
+           "grifo = 6-20 consecutive words of trecho to highlight. Use it whenever the narration reports what a person said, "
+           "remembered, wrote or what a record states - about 1 in every 4 blocks",
+    "K92": "a CHAPTER card, only where a new part or person of the story begins: kicker = CHAPTER ONE/TWO... in the narration's "
+           "language, titulo = 1-4 words",
+    "K93": "a DATE / FACT card: data = the year or date (or short place + date) as said, linha = 3-8 words, ambar = 3-8 words "
+           "with the consequence; all said in the narration",
+    "K94": "an old flat map: lugares = [[longitude, latitude, \"PLACE\"]] (1-3 places NAMED in the narration, exact real "
+           "coordinates), rota = \"sim\" only when someone travels between them, else blank",
     "K1": "a key sentence of the narration as a statement; parts = [[text, highlighted?], ...], 2 highlighted phrases",
     "K2": "a question the narration asks the viewer", "K3": "a new part/chapter starts (n = 'PART II', title)",
     "K4": "3-5 short facts or ideas the narration lists", "K5": "a person introduced by name (role, years)",
@@ -259,7 +270,7 @@ TETO_PALAVRAS = {"K1": ("parts", 14), "K2": ("q", 14), "K25": ("text", 16), "K24
 QUASE = {"roughly", "about", "around", "approximately", "approx", "nearly", "almost", "close to", "closer to", "some", "circa"}
 MAIS = {"more than", "over", "at least", "upwards of", "well over"}
 MENOS = {"less than", "under", "fewer than", "below"}
-OPC_TXT = {"sub", "note", "source", "kicker", "years", "sub_a", "sub_b", "role", "pre", "suf", "label"}   # may be blank
+OPC_TXT = {"grifo", "antes", "depois", "ambar", "rota", "sub", "note", "source", "kicker", "years", "sub_a", "sub_b", "role", "pre", "suf", "label"}   # may be blank
 OPC_ESTILO = {"destaque", "legenda", "pessoa", "extra", "etiqueta", "nota", "topo", "atual", "ligacao", "legendas", "bg", "pilha", "grade", "glow", "size", "grid", "dec", "lines", "areas", "at", "hot", "camera", "ambiente", "texto", "movimentos",
               "efeitos", "sons", "palavra", "carimbo", "numero", "rotulo_numero", "linha", "orgao", "fonte", "corte", "hora", "rotulo",
               "antes", "depois", "capitulo", "kicker"}                   # the piece's own look
@@ -292,9 +303,12 @@ def catalogo():
     import doc_pecas as DP
     if (os.environ.get("DOCGERAL_TEMA") or "").lower() == "casofile":
         cods = CASO_REAL
+    elif (os.environ.get("DOCGERAL_TEMA") or "").lower() == "antigo":
+        cods = ANTIGO
     else:
-        cods = [c for c in AUTO if c == "K75" or c not in CASO_REAL]
-    return "\n".join(f"- {c} ({DP.PIECES[c][0]}): {DICAS[c]}. Example c = {json.dumps(ex[c], ensure_ascii=False)}" for c in cods), ex
+        cods = [c for c in AUTO if c == "K75" or (c not in CASO_REAL and c not in ANTIGO)]
+    return "\n".join(f"- {c} ({DP.PIECES[c][0]}): {DICAS[c]}. Example c = {json.dumps(ex[c], ensure_ascii=False)}" for c in cods) + (("\nTHIS FILM'S LOOK is an old-archive documentary: use ONLY the pieces listed above (ignore any other "
+                    "piece code named elsewhere). Pictures are old photographs and archive film; most blocks are cena. Every footage and photo search query must ask for ARCHIVAL material of the period (words like 'archival film', 'newsreel', '1920s photo'), never modern drone, tourism or present-day footage.") if cods is ANTIGO else ""), ex
 
 
 REGRAS = """You are the senior video editor and director of a high-retention YouTube channel. The niche can be ANYTHING
@@ -1153,7 +1167,7 @@ def _nums_do_conteudo(c):
             vals += [float(x) for x in (r if isinstance(r, (list, tuple)) else [r]) if isinstance(x, (int, float)) and x > 31]
     # Mac (13/nov): the figures written as text in the new graphics (K41/K43 "value", K44 "barras") are checked too:
     # the largest reading of each must be something the narration says
-    textos = [c.get("value")] + [r[1] for r in (c.get("barras") or []) if isinstance(r, (list, tuple)) and len(r) > 1]
+    textos = [c.get("value"), c.get("data"), c.get("linha"), c.get("ambar")] + [r[1] for r in (c.get("barras") or []) if isinstance(r, (list, tuple)) and len(r) > 1]
     if c.get("comp"):                                  # Mac (14/nov): K90 - every number in the art director's params
         for k, v in c.items():
             if k == "comp":
@@ -1333,6 +1347,9 @@ def conferir(plano, bl, ex, paragrafos=()):
             elif (os.environ.get("DOCGERAL_TEMA") or "").lower() == "casofile" and code not in CASO_REAL and code != "K90":
                 avisos.append(f"{i}: peça {code} não é do visual Caso Real")          # 15/dez: o visual escolhido manda
                 b["k"] = "cena"
+            elif (os.environ.get("DOCGERAL_TEMA") or "").lower() == "antigo" and code not in ANTIGO:
+                avisos.append(f"{i}: peça {code} não é do visual Arquivo Antigo")
+                b["k"] = "cena"
             else:
                 c = _tipos({k: v for k, v in b["c"].items() if k in ex[code] or k in ("dec", "pre", "suf", "sub", "note", "source")},
                            ex[code])
@@ -1342,6 +1359,12 @@ def conferir(plano, bl, ex, paragrafos=()):
                     elif k not in c and k == "hot":
                         c[k] = [] if isinstance(v, list) else 0
                 falta = [k for k in ex[code] if k not in c and k not in ("img", "bg") and k not in OPC_ESTILO]
+                if code == "K91":                                 # 24/dez: the typed page only says what the narration says
+                    ditas = {_norm(w) for w in viz.split()}
+                    p91 = [_norm(w) for w in str(c.get("trecho") or "").split() if _norm(w)]
+                    if len(p91) < 6 or sum(w in ditas for w in p91) < len(p91) * .9:
+                        falta.append("trecho não é o texto da narração")
+                    c["antes"] = c["depois"] = ""
                 if code == "K77":                                 # the 2D reconstruction: known icons and scenery only
                     import doc_pecas7 as P7
                     falta += P7.limpa_reconstrucao(c)[1]
@@ -2348,7 +2371,8 @@ PAR_MAX_S = 12.0          # Mac (14/nov): two graphics in a row are fine up to t
 ANIMADAS = {"K13", "K15", "K19", "K21", "K22", "K33", "K34", "K44", "K47", "K48", "K49", "K50", "K51", "K53", "K60", "K61",
             "K70", "K71", "K72", "K73", "K74", "K75", "K76", "K77"}   # maps and charts keep moving: they may stay longer
 ANIMADA_MAX_S = 13.0
-ANIMADAS |= set(CASO_REAL)
+ANIMADAS |= set(CASO_REAL) | set(ANTIGO)
+PRIORIDADE.update({"K91": 5, "K92": 5, "K93": 4, "K94": 4})
 PRIORIDADE.update({"K75": 5, "K79": 5, "K80": 5, "K81": 5, "K87": 5, "K88": 4, "K84": 4, "K89": 4, "K83": 3, "K85": 3, "K86": 3, "K82": 3, "K78": 2})
 PECA_MAX_S = 9.0          # a graphic that cannot sit over footage and lasts longer than this becomes cuts
 PECA_HOOK_MAX_S = 7.0     # a graphic in the hook longer than this becomes fast cuts
@@ -2702,9 +2726,7 @@ Answer ONE JSON object only: {"passado": [block numbers], "viradas": [block numb
 CORES = {"laranja": "#F7931E", "vermelho": "#E63946", "amarelo": "#FFC23D", "ciano": "#2EC4D6", "verde": "#3DDC84",
          "roxo": "#9B5DE5", "dourado": "#D4A84B", "rosa": "#FF5D8F", "azul": "#3A86FF"}
 VISUAL_REGRA = """You are the art director of a YouTube documentary channel. Read the narration below and choose its look:
-- "tema": "grafite" (dark graphite ground, crisp: rankings, lists, numbers, money, tech, cars, business, modern topics),
-  "dia" (bright colour photos, light paper charts: nature, travel, food, science, places, cheerful or neutral history),
-  or "noite" (dark, black & white archive photos, heavy vignette: mystery, horror, tragedy, ancient dark history),
+- "tema": "grafite" (the standard look, dark graphite ground: any topic - rankings, lists, numbers, money, cars, business),
   or "dossie" (investigative documentary: graphite, red, paper labels, wanted files, evidence boards, documents,
   reconstructions: crime, cartels, mafia, spies, scandals, manhunts, wars, cases, investigations),
   or "arquivo" (HISTORY: sepia archive photos, parchment charts, gold: empires, ancient times, biographies of the past,
@@ -2720,7 +2742,7 @@ NARRATION (excerpt):
 
 def escolhe_visual(bl, work):
     """DOCGERAL_TEMA=auto: the AI picks the look and the accent once (visual.json: a retry does not ask again) and they
-    go into this process's environment, which the engine inherits. Without an answer: "dia", its own accent."""
+    go into this process's environment, which the engine inherits. Without an answer: "grafite", its own accent."""
     if (os.environ.get("DOCGERAL_TEMA") or "").lower() != "auto":
         return
     f = work / "visual.json"
@@ -2734,8 +2756,8 @@ def escolhe_visual(bl, work):
         texto = " ".join(bl)
         trecho = texto[:1800] + (" [...] " + texto[len(texto) // 2:len(texto) // 2 + 900] if len(texto) > 2700 else "")
         obj, nota = llm.ask_json(VISUAL_REGRA + trecho, effort="low", timeout=180, tag="diretor_visual", tipo=dict,
-                                 exige=lambda o: o.get("tema") in ("grafite", "dia", "noite", "dossie", "arquivo", "natureza", "ciencia"))
-        d = {"tema": (obj or {}).get("tema") or "dia", "cor": (obj or {}).get("cor") if (obj or {}).get("cor") in CORES else "",
+                                 exige=lambda o: o.get("tema") in ("grafite", "dossie", "arquivo", "natureza", "ciencia"))
+        d = {"tema": (obj or {}).get("tema") or "grafite", "cor": (obj or {}).get("cor") if (obj or {}).get("cor") in CORES else "",
              "porque": str((obj or {}).get("porque") or nota or "")[:80], "ia": bool(obj)}
         f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
     os.environ["DOCGERAL_TEMA"] = d["tema"]
@@ -3281,11 +3303,19 @@ MOTOR = HERE / "motor.py"
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+def _tema_do_motor():
+    """O visual que vai para o render: qualquer um que o motor conheça (24/dez: a lista fixa daqui não tinha "antigo" nem
+    "casofile", e esses vídeos saíam coloridos, no visual Dia)."""
+    import doc_pecas
+    t = os.environ.get("DOCGERAL_TEMA") or ""
+    return t if t in doc_pecas.THEMES else "dia"
+
+
 def _env_motor(slug, a, roteiro):
     _, work, job = base.projeto(slug)
     e = dict(os.environ, MOTOR_JOB=str(job), MOTOR_ROTEIRO=str(roteiro), MOTOR_OUT=str(Path(a.out) if a.out else
              base.projeto(slug)[0] / f"{slug}.mp4"), CADERNO_VOZ=a.voz, CADERNO_LANG=a.lang,
-             DOCGERAL_TEMA=os.environ.get("DOCGERAL_TEMA") if os.environ.get("DOCGERAL_TEMA") in ("dia", "noite", "grafite", "dossie", "arquivo", "natureza", "ciencia") else "dia",
+             DOCGERAL_TEMA=_tema_do_motor(),
              DOCGERAL_CLIPES="1", CADERNO_VHS="1" if a.vhs else "0",
              DOCGERAL_FRAMES=str(job / "clipframes"), ESP_MOTORES_DIR=str(work), PYTHONIOENCODING="utf-8")
     if a.musica:
@@ -3584,6 +3614,12 @@ def main():
     if (os.environ.get("DOCGERAL_TEMA") or "").lower() == "casofile" and len(B) == len(bl):
         import doc_pecas9
         doc_pecas9.marca(B, bl)                    # Mac 14/dez: captions, years, figures and frames, from the words (no AI)
+    if (os.environ.get("DOCGERAL_TEMA") or "").lower() == "antigo" and len(B) == len(bl):
+        import doc_pecas10
+        try:                                       # Mac 24/dez: transcription context + the spotlight on the photos
+            doc_pecas10.prepara(B, bl, img_dir, work, LOG)
+        except Exception as e:                     # noqa: BLE001
+            LOG(f"  visual Arquivo Antigo: sem a luz nas fotos ({str(e)[:100]})")
     if FICHA:                                                        # 26/nov: how much of the film shows what the title promised
         try:
             ids_lugar = {v["id"] for v in videos.values() if v.get("trava")}

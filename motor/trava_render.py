@@ -47,6 +47,43 @@ def livre():
         return True
 
 
+PRIO = base.DADOS / "prioridade.json"                   # 24/dez: o video que o aluno marcou para renderizar primeiro
+PRIO_ESPERA_S = 30 * 60                                 # quanto os outros aguardam por ele enquanto ainda prepara
+
+
+def prioridade():
+    try:
+        return json.loads(PRIO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _vivo(slug):
+    try:
+        pid = int((base.PROJETOS / slug / "pid.txt").read_text().strip())
+        if os.name != "nt":
+            os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _cede_para(quem):
+    """O slug prioritario a quem este video deve ceder a vez ('' = segue a vida). Ele precisa estar vivo e ja na espera
+    do render, ou ter sido marcado ha pouco (ainda preparando). Parado ou morto, ninguem espera por ele."""
+    p = prioridade()
+    s = str(p.get("slug") or "")
+    if not s or s == quem or not _vivo(s):
+        return ""
+    try:
+        esperando = bool(json.loads((base.PROJETOS / s / "espera_render.json").read_text(encoding="utf-8")).get("inicio"))
+    except (OSError, ValueError):
+        esperando = False
+    return s if esperando or time.time() - float(p.get("quando") or 0) < PRIO_ESPERA_S else ""
+
+
 def _solta(f):
     try:
         if os.name == "nt":
@@ -74,7 +111,7 @@ def vez(log=print, quem="", espera_s=None):
             antes = float(json.loads(reg.read_text(encoding="utf-8")).get("total") or 0)
         except (OSError, ValueError):
             antes = 0.0
-    while not _tenta(f):
+    while _cede_para(quem) or not _tenta(f):
         if not avisou:
             if reg is not None:
                 try:
@@ -86,7 +123,9 @@ def vez(log=print, quem="", espera_s=None):
                 outro = f" ({d.get('quem')})" if d.get("quem") else ""
             except (OSError, ValueError):
                 outro = ""
-            log(f"esperando a vez do render: outro vídeo está renderizando{outro}")
+            p_ = _cede_para(quem)
+            log(f"esperando a vez do render: a prioridade é de {p_}" if p_ else
+                f"esperando a vez do render: outro vídeo está renderizando{outro}")
             avisou = True
         if espera_s is not None and time.time() - t0 > espera_s:
             f.close()
@@ -99,6 +138,11 @@ def vez(log=print, quem="", espera_s=None):
             except OSError:
                 pass
         log(f"a vez do render chegou ({time.time() - t0:.0f} s esperando)")
+    if quem and prioridade().get("slug") == quem:          # conseguiu a vez: a prioridade foi cumprida
+        try:
+            PRIO.unlink(missing_ok=True)
+        except OSError:
+            pass
     try:
         DONO.write_text(json.dumps({"quem": quem, "pid": os.getpid(), "desde": time.time()}), encoding="utf-8")
     except OSError:

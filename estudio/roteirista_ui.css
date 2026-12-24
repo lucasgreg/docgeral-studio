@@ -97,3 +97,5 @@
 .rt-ch .rt-sb:hover{border-color:var(--gold);color:var(--gold)}
 .rt-ch.rt-parado{opacity:.65}
 .rt-sb-titulo{grid-column:1/-1;justify-self:start}
+/* 23/dez: numero do roteiro na lista */
+.rt-num{display:inline-block;min-width:28px;text-align:center;padding:2px 7px;margin-right:4px;border:1px solid rgba(var(--gold-rgb),.6);border-radius:999px;color:var(--gold2);font-weight:700;font-size:12px}

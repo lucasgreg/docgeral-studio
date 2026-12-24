@@ -89,6 +89,30 @@ def grava_json(p, obj):
     base.troca(tmp, p)
 
 
+def sem_imagem(slug):
+    """24/dez: '' = as imagens andam; 'vez' = esperando a vez no DarkPlanner; 'cota' = o app parado sem cota e nenhuma
+    imagem nova ha 2 min. Nesses dois casos o relogio do video nao conta."""
+    pasta = base.PROJETOS / slug
+    dp = [x for x in _linhas(pasta / "motor" / "run.log") if "DarkPlanner" in x]
+    if not dp:
+        return ""
+    if "esperando a vez (o app" in dp[-1]:
+        return "vez"
+    if "quota_reached" not in dp[-1]:
+        return ""
+    novas = [f.stat().st_mtime for f in (pasta / "motor" / "img").glob("c_*.png")]
+    return "" if novas and time.time() - max(novas) < 120 else "cota"
+
+
+def _conta_sem_imagem(dt):
+    for s_ in ativos():
+        pasta = base.PROJETOS / s_
+        if le_json(pasta / "espera_render.json", {}).get("inicio") or not sem_imagem(s_):
+            continue                                    # a espera do render ja desconta o mesmo intervalo
+        f = pasta / "espera_imagem.json"
+        grava_json(f, {"total": float(le_json(f, {}).get("total") or 0) + dt})
+
+
 def tempo_gasto(slug, pe, correndo=False):
     """Segundos em que o video de fato rodou (parado, na fila ou com o computador desligado nao conta).
     pedido.json: "gasto" = rodadas ja fechadas; "desde" = inicio da rodada aberta. Se o processo ja acabou e ninguem
@@ -116,6 +140,7 @@ def tempo_gasto(slug, pe, correndo=False):
         total = max(0.0, total - parado)
     except (OSError, ValueError, TypeError):
         pass
+    total = max(0.0, total - float(le_json(pasta / "espera_imagem.json", {}).get("total") or 0))
     return total
 
 
@@ -639,6 +664,8 @@ def _proximo():
             with _FL:                                  # started (or set aside with its reason): out of the queue now
                 grava_json(FILA_F, [x for x in fila_le() if x.get("id") != item["id"]])
             if r.get("ok"):
+                if item.get("prioridade"):             # 24/dez: a marca passa para o projeto que nasceu
+                    _marca_prio(r["slug"])
                 return r["slug"]
             FALHAS.append({"nome": item.get("nome") or "sem nome", "erro": r.get("erro") or "?"})
         return ""
@@ -724,10 +751,14 @@ def _vigia():
     """Every few seconds: a video reached its render, finished or failed, and there is a script waiting -> it starts.
     Runs left by a closed studio are adopted (delivered when they finish)."""
     n = 0
+    antes = time.time()
     while True:
         time.sleep(4)
         n += 1
+        agora = time.time()
+        dt, antes = min(10.0, agora - antes), agora       # computador dormindo nao conta
         try:
+            _conta_sem_imagem(dt)
             if n % 3 == 1:
                 _adota_orfaos()
             if fila_le():
@@ -805,6 +836,44 @@ def continuar(ids):
         n += len(novos)
     _proximo_ja()
     return {"ok": True, "n": n}
+
+
+PRIO_F = base.DADOS / "prioridade.json"             # 24/dez: o proximo render e deste video (motor/trava_render.py)
+
+
+def _marca_prio(slug):
+    grava_json(PRIO_F, {"slug": slug, "quando": time.time()})
+
+
+def priorizar(vid, sim=True):
+    """Um video na frente dos outros: na fila comeca primeiro e, em producao, pega o proximo render. Um so por vez."""
+    with _FL:
+        f = fila_le()
+        for it in f:
+            it.pop("prioridade", None)
+        grava_json(FILA_F, f)
+    PRIO_F.unlink(missing_ok=True)
+    if not sim:
+        return {"ok": True}
+    projeto = bool(vid) and pasta_ok(vid) and (base.PROJETOS / vid / "roteiro.txt").exists()
+    if projeto:
+        if (le_json(base.PROJETOS / vid / "pedido.json", {})).get("entregue"):
+            return {"erro": "esse vídeo já está pronto"}
+        if vid not in ativos():
+            continuar([vid])
+        _marca_prio(vid)
+    with _FL:
+        f = fila_le()
+        i = next((k for k, x in enumerate(f) if x.get("id") == vid or (projeto and x.get("continuar") == vid)), None)
+        if i is not None:
+            it = f.pop(i)
+            it["prioridade"], it["pausado"] = True, False
+            f.insert(0, it)
+            grava_json(FILA_F, f)
+        elif not projeto:
+            return {"erro": "não achei esse vídeo na fila"}
+    _proximo_ja()
+    return {"ok": True}
 
 
 def videos_do_roteiro(roteiro_dir):
@@ -1022,6 +1091,11 @@ def progresso(slug=""):
         if pct_e is None and dt is not None and etapa in ESPERADO_S:    # no count to measure: a curve toward the usual time
             pct_e = min(.95, 1 - math.exp(-dt / ESPERADO_S[etapa]))
         andando[etapa] = (("~" if pct_e is not None and etapa not in ("escolha", "render") and not (etapa == "imagens" and n_img) else "") + f"{round(100 * pct_e)}%" + (f" · {rel}" if rel else "")) if pct_e is not None else rel
+    parada = sem_imagem(slug) if corre and etapa == "imagens" else ""
+    if parada:                                            # 24/dez: sem relogio correndo quando nada esta sendo gerado
+        andando[etapa] = "esperando a vez no DarkPlanner" if parada == "vez" else "parado: DarkPlanner sem cota"
+    elif corre and esperando and etapa == "imagens" and not n_img:
+        andando[etapa] = "esperando o render"
     return {"slug": slug, "nome": pe.get("nome") or slug, "rodando": corre, "etapas": est, "etapa": etapa,
             "esperando": bool(esperando and corre), "revisao": bool(rev), "render": render_n, "motores": motores,
             "andando": andando,
@@ -1094,6 +1168,10 @@ def videos():
                      motivo="parado por você" if pe.get("parado") else ("não entregue: " + pe["erro_entrega"]) if pe.get("erro_entrega")
                      else "nenhuma IA respondeu" if sem_ia else "não terminou")
         out.append(d)
+    prio = str(le_json(PRIO_F, {}).get("slug") or "")
+    da_fila = {it.get("id") for it in fila if it.get("prioridade")}
+    for d in out:
+        d["prioridade"] = d["id"] == prio or d["id"] in da_fila
     ordem = {"rodando": 0, "esperando": 1, "fila": 2, "parado": 3, "pronto": 4}
     out.sort(key=lambda d: (ordem.get(d["estado"], 5), d.get("pos") or 0))
     return {"videos": out, "ativos": at, "render": next((s for s in at if fase(s) == "render"), "")}
@@ -1483,6 +1561,9 @@ class H(BaseHTTPRequestHandler):
         if m:                                          # Mac (14/nov): the transitions between scenes, live
             import previa
             return self._manda(200, previa.transicao(m.group(1)), "text/html; charset=utf-8")
+        if u.path.startswith("/previa/antigo/"):            # 24/dez: as cenas do visual Arquivo Antigo
+            import previa
+            return self._manda(200, previa.antigo(u.path.rsplit("/", 1)[-1]), "text/html; charset=utf-8")
         if u.path.startswith("/previa/arq/"):
             import mimetypes
             import previa
@@ -1646,6 +1727,8 @@ class H(BaseHTTPRequestHandler):
                 return self._manda(200, fila_remove(None))
             if u.path == "/api/continuar":
                 return self._manda(200, continuar(d.get("ids") or d.get("slug") or []))
+            if u.path == "/api/prioridade":
+                return self._manda(200, priorizar(str(d.get("id") or ""), bool(d.get("sim", True))))
             if u.path == "/api/parar":
                 return self._manda(200, parar(d.get("ids") or ([d["slug"]] if d.get("slug") else None)))
             if u.path == "/api/excluir":

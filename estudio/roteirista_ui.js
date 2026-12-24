@@ -129,7 +129,7 @@ function prontoHtml(h){
   const p=h.producao||{},c=R.e.canais.find(x=>x.id===h.profile),d=h.dados;
   const prod=p.ok?`<button class="bt pq rt-enviado" data-ir="estudio/andamento" title="Ver o andamento">✓ Enviado</button>`
     :`<button class="bt pq" style="border-color:rgba(var(--gold-rgb),.6);color:var(--gold2)" data-rt="enviar" data-dir="${h.dir}">▶ Produzir</button>`;
-  return `<div class="rt-job rt-pronto" data-dir="${h.dir}"><input type="checkbox" class="rt_hist_sel" data-dir="${h.dir}"><div class="t">${h.ordem&&h.lote_n>1&&!h.adaptado_de?`<span class="rt-etapa">${h.ordem}/${h.lote_n}</span> `:""}${h.lang_iso?`<span class="rt-lang" title="${esc(h.idioma||"")}">${esc(h.lang_iso.toUpperCase())}</span> `:""}<b>${esc(h.title)}</b>
+  return `<div class="rt-job rt-pronto" data-dir="${h.dir}"><input type="checkbox" class="rt_hist_sel" data-dir="${h.dir}"><div class="t">${h.num?`<span class="rt-num">${String(h.num).padStart(2,"0")}</span> `:""}${h.adaptado_de&&h.lang_iso?`<span class="rt-lang" title="${esc(h.idioma||"")}">${esc(h.lang_iso.toUpperCase())}</span> `:""}<b>${esc(h.title)}</b>
    <div class="rt-sub">${c&&R.view!=="canal"?esc(c.name)+" · ":""}${h.words.toLocaleString("pt-BR")} palavras · ${new Date(h.created*1000).toLocaleDateString("pt-BR")}${h.venda?" · com venda":""}${d&&!d.verificado?' · <span style="color:var(--gold2)">⚠ dados sem 2ª fonte</span>':""}</div>
    ${p.ok===false&&p.erro?`<div class="rt-err">produção recusou: ${esc(p.erro)}</div>`:""}</div>
    <div class="bts">${prod}<button class="bt pq" data-rt="ver" data-dir="${h.dir}" data-f="roteiro.txt">Ver</button><a class="bt pq" href="/rot/arq/${h.dir}/roteiro.txt?baixar=1" download title="Baixar o texto">⬇</a>${h.adaptado_de?"":`<button class="bt pq" data-rt="adaptar-abre" data-dir="${h.dir}" title="Adaptar para outros idiomas">🌍</button>`}<button class="bt pq" data-rt="editar-titulo" data-dir="${h.dir}" title="Editar título">✏️</button><button class="bt pq" data-rt="info" data-dir="${h.dir}" title="Detalhes: etapas, IAs, dados e downloads">ⓘ</button><button class="bt pq" data-rt="apagar" data-dir="${h.dir}" title="Apagar">🗑</button></div></div>`;
@@ -146,7 +146,7 @@ function prontosHtml(lista){
   const hoje=new Date().toDateString(),dia=lista.filter(h=>new Date(h.created*1000).toDateString()===hoje),aba=R.dia||"hoje";
   const bt=(k,t,n)=>`<button class="${aba===k?"ativo":""}" data-rt="dia" data-dia="${k}">${t} (${n})</button>`;
   return `<div class="rt-tabs rt-dias">${bt("hoje","Roteiros do dia",dia.length)}${bt("todos","Todos",lista.length)}</div>`+
-    (histHtml(aba==="hoje"?dia:lista)||`<span class="rt-sub">${aba==="hoje"?"Nenhum roteiro gerado hoje ainda. Os anteriores estão na aba Todos.":"Nenhum roteiro gerado ainda."}</span>`);
+    (histHtml([...(aba==="hoje"?dia:lista)].sort((x,y)=>aba==="hoje"?(x.num||0)-(y.num||0):(y.created||0)-(x.created||0)))||`<span class="rt-sub">${aba==="hoje"?"Nenhum roteiro gerado hoje ainda. Os anteriores estão na aba Todos.":"Nenhum roteiro gerado ainda."}</span>`);
 }
 /* popup simples (organização): fecha no X, fora do quadro ou Esc */
 function popup(titulo,corpo){
@@ -326,6 +326,7 @@ function desenha(){
       <div class="card"><div class="passo"><b>03</b><h2>Roteiros prontos</h2></div>
        <div class="rt-ctrl" style="margin-bottom:8px">
          <label class="rt-chk" style="margin-right:12px"><input type="checkbox" id="rt_hist_todos" data-rt="hist-todos"><span>Selecionar todos</span></label>
+         <button class="bt pq" id="rt_hist_baixar_sel" disabled data-rt="baixar-selecionados">⬇ Baixar selecionados</button>
          <button class="bt perigo" id="rt_hist_apagar_sel" disabled data-rt="apagar-selecionados">🗑 Apagar selecionados</button>
        </div>
        <div id="rt-hist"></div></div>`;
@@ -484,12 +485,12 @@ document.addEventListener("click",async ev=>{
   if(a==="abrir"){R.view="canal";R.cur=d.id;R.tab="rot";R.ver=null;R.fila=[];return desenha()}
   if(a==="tab"){R.tab=d.t;R.fila=[];return desenha()}
   if(a==="dia"){
-    R.dia=d.dia;const t=$("#rt_hist_todos");if(t){t.checked=false;$("#rt_hist_apagar_sel").disabled=true}
+    R.dia=d.dia;const t=$("#rt_hist_todos");if(t){t.checked=false;$("#rt_hist_apagar_sel").disabled=$("#rt_hist_baixar_sel").disabled=true}
     $$(".rt_hist_sel").forEach(x=>{x.checked=false});return dinamico();
   }
   if(a==="hist-todos"){
     const cb=b;$$(".rt_hist_sel").forEach(x=>{x.checked=cb.checked;});
-    $("#rt_hist_apagar_sel").disabled=!cb.checked;
+    $("#rt_hist_apagar_sel").disabled=$("#rt_hist_baixar_sel").disabled=!cb.checked;
     return;
   }
   if(a==="pq"){const t=val(d.id+"_t");if(!t)return;R.fila.push({nome:val(d.id+"_n")||"Referência "+(R.fila.length+1),texto:t});$("#"+d.id+"_t").value="";$("#"+d.id+"_n").value="";return desenhaFila()}
@@ -706,6 +707,13 @@ document.addEventListener("click",async ev=>{
     for(const dir of dirs){const r=await API("/api/rot/roteiro/apagar",{dir,video});if(r.erro)erro=r.erro;else n++}
     toast(erro||`${n} roteiro${n===1?"":"s"} apagado${n===1?"":"s"}${video?" com o vídeo":""}.`);await poll();return desenha();
   }
+  if(a==="baixar-selecionados"){
+    const sel=[...$$(".rt_hist_sel:checked")].map(x=>x.dataset.dir);
+    if(!sel.length)return toast("Nenhum roteiro selecionado.");
+    toast(`Baixando ${sel.length} roteiro${sel.length>1?"s":""}… Se o navegador perguntar, permita baixar vários arquivos.`);
+    for(const dir of sel){const l=document.createElement("a");l.href=`/rot/arq/${dir}/roteiro.txt?baixar=1`;l.download="";document.body.appendChild(l);l.click();l.remove();await new Promise(r=>setTimeout(r,600))}
+    return;
+  }
   if(a==="apagar-selecionados"){
     const sel=[...$$(".rt_hist_sel:checked")].map(x=>x.dataset.dir);
     if(!sel.length)return toast("Nenhum roteiro selecionado.");
@@ -719,7 +727,7 @@ document.addEventListener("change",ev=>{
   const cb=ev.target.closest(".rt_hist_sel");
   if(cb){
     const any=$$(".rt_hist_sel:checked").length>0;
-    $("#rt_hist_apagar_sel").disabled=!any;
+    $("#rt_hist_apagar_sel").disabled=$("#rt_hist_baixar_sel").disabled=!any;
     const all=$$(".rt_hist_sel").length>0 && $$(".rt_hist_sel:checked").length===$$(".rt_hist_sel").length;
     $("#rt_hist_todos").checked=all;
   }
