@@ -2808,6 +2808,78 @@ def _imgs_do_bloco(blk):
     return list(dict.fromkeys(out))
 
 
+def poupa_imagens(B, desenhos, h, assuntos, img_dir, segundos, prontas=()):
+    """24/dez (o aluno: video longo gera imagem demais e demora): acima de DG_POUPA_MIN (40) minutos, cerca de metade das
+    imagens de IA. Sai variacao do mesmo assunto, que e trocada pela irma que esta ha mais tempo fora da tela. O que ja
+    chegou e o hook ficam; cada assunto guarda pelo menos uma. DG_POUPA_IMAGENS=0 desliga."""
+    if os.environ.get("DG_POUPA_IMAGENS") == "0" or segundos <= float(os.environ.get("DG_POUPA_MIN", "40") or 40) * 60:
+        return B, desenhos
+
+    def tema(n):
+        a = n[2:]
+        return a if a in assuntos else re.sub(r"_\d{1,2}$", "", a)
+
+    def nomes(v):
+        if isinstance(v, str):
+            if v in desenhos:
+                yield v
+        elif isinstance(v, dict):
+            for x in v.values():
+                yield from nomes(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                yield from nomes(x)
+
+    existe = lambda n: n in prontas or bool(img_dir) and (Path(img_dir) / f"{n}.png").exists()
+    fixas = {n for b in B[:h] for n in nomes(b)} | {n for n in desenhos if existe(n)}
+    # as que ficam vao para os assuntos que mais aparecem: ninguem repete muito mais que os outros
+    usa = {}
+    for b in B:
+        for k in {tema(n) for n in nomes(b)}:
+            usa[k] = usa.get(k, 0) + 1
+    ficam, resto = {}, {}
+    for n in sorted(desenhos, key=lambda n: (len(n), n)):
+        (ficam if n in fixas else resto).setdefault(tema(n), []).append(n)
+    for k, v in resto.items():
+        if k not in ficam:
+            ficam[k] = [v.pop(0)]
+    alvo = (len(desenhos) + 1) // 2
+    total = sum(len(v) for v in ficam.values())
+    while total < alvo:
+        podem = [k for k, v in resto.items() if v]
+        if not podem:
+            break
+        k = max(podem, key=lambda k: (usa.get(k, 0) / len(ficam[k]), k))
+        ficam[k].append(resto[k].pop(0))
+        total += 1
+    vivas = {n for v in ficam.values() for n in v}
+    visto, usos = {}, {}
+
+    def troca(v, i, no_bloco):
+        if isinstance(v, str):
+            if v not in desenhos:
+                return v
+            if v not in vivas:
+                irmas = ficam[tema(v)]
+                v = min(irmas, key=lambda n: (n in no_bloco, visto.get(n, -999), usos.get(n, 0), n))
+            no_bloco.add(v)
+            visto[v], usos[v] = i, usos.get(v, 0) + 1
+            return v
+        if isinstance(v, dict):
+            return {k: troca(x, i, no_bloco) for k, x in v.items()}
+        if isinstance(v, list):
+            return [troca(x, i, no_bloco) for x in v]
+        if isinstance(v, tuple):
+            return tuple(troca(x, i, no_bloco) for x in v)
+        return v
+
+    novo = [troca(b, i, set()) for i, b in enumerate(B)]
+    usadas = {n for b in novo for n in nomes(b)}
+    saida = {n: d for n, d in desenhos.items() if n in usadas}
+    LOG(f"  video longo ({segundos / 60:.0f} min): {len(saida)} imagens de IA em vez de {len(desenhos)}")
+    return novo, saida
+
+
 def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
     """Footage first, then real photos and free stock, then stills of the subject's own footage, Codex last (none in
     no-AI mode); the hook as fast cuts with the strongest pictures."""
@@ -3611,6 +3683,11 @@ def main():
     fut_v.result()                                                    # the look (asked beside the search)
     duracoes = duracoes_da_voz(job, bl, pv) if pv or (Path(job) / "words.json").exists() else None
     B, desenhos, quadros = montar(bl, blocos_ok, h, plano, shots, fotos, duracoes)
+    try:
+        B, desenhos = poupa_imagens(B, desenhos, h, plano.get("assuntos") or {}, img_dir,
+                                    sum(duracoes) if duracoes else sum(len(x.split()) for x in bl) / PALAVRAS_POR_S)
+    except Exception as e:                                           # noqa: BLE001 - saving is a bonus, never fatal
+        LOG(f"  economia de imagens: {type(e).__name__} {str(e)[:100]}")
     if (os.environ.get("DOCGERAL_TEMA") or "").lower() == "casofile" and len(B) == len(bl):
         import doc_pecas9
         doc_pecas9.marca(B, bl)                    # Mac 14/dez: captions, years, figures and frames, from the words (no AI)
