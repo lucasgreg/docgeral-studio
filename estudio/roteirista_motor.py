@@ -742,8 +742,8 @@ COPY_DOR = """LOGICA DA VENDA (obrigatoria, no idioma do canal, falando direto c
 def venda_block(v):
     if not v:
         return ("SEM VENDA: este video NAO vende nada. E PROIBIDO qualquer oferta, produto, preco, link, 'compre', 'acesse', curso, mentoria, "
-                "lista de espera, desconto ou chamada comercial, MESMO que apareca nas referencias. So CTA de engajamento (comentar, "
-                "inscrever-se) conforme as regras do canal.")
+                "lista de espera, desconto ou chamada comercial, MESMO que apareca nas referencias. Pedido de inscricao ou comentario so onde "
+                "a instrucao do capitulo mandar.")
     campos = (("produto", "PRODUTO/OFERTA"), ("descricao", "O QUE E E O QUE PROMETE"), ("promessa", "PROMESSA REAL"), ("publico", "PARA QUEM / DOR QUE RESOLVE"),
               ("acesso", "COMO ACESSAR (dito na narracao)"), ("preco", "PRECO"), ("bonus", "BONUS/GARANTIA"), ("prova", "PROVA VERIFICAVEL"))
     s = "VENDA ATIVADA PARA ESTE VIDEO. Use SOMENTE as informacoes abaixo; NUNCA invente preco, resultado, depoimento, escassez ou garantia que nao esteja aqui.\n"
@@ -754,12 +754,48 @@ def venda_block(v):
     return s
 
 
+# a lista de "referencias reconhecidas" do guia virava fato inventado no roteiro
+SEM_REF_RX = re.compile(r"(?ims)^\*\*\s*(REFER[ÊE]NCIAS|REFERENCES)[^\n]*\*\*.*?(?=^\*\*|\Z)")
+GANCHO_GUIA_RX = re.compile(r"(?i)^\s*[-*•]?\s*(gancho|hook)\b")
+COTA_RX = re.compile(r"(?i)^\s*[-*].*(pergunta|rehook|gancho|cta|inscri)[^.]*\b(a cada|every)\s+\d")
+
+
+def _chaves_fato(f):
+    t = re.sub(r"^(\s*\[[^\]]*\])+", "", str(f.get("claim") or f.get("text") or ""))
+    nums = {re.sub(r"[.,]", "", n) for n in re.findall(r"\d+(?:[.,]\d+)*", t)}
+    nomes = {w.lower() for w in re.findall(r"(?<!^)(?<![.!?] )\b[A-Z][A-Za-z]{3,}", t.strip())}
+    return nums, nomes
+
+
+def sem_fatos_repetidos(facts, log=None):
+    """O mesmo fato chegava 3-4 vezes (pesquisa por item + pesquisa da promessa, as vezes em outro idioma) e o escritor contava cada uma.
+    Sai o fato cujos numeros estao TODOS em outro e cujos nomes quase todos tambem."""
+    ks = [_chaves_fato(f) for f in facts]
+    ordem = sorted(range(len(facts)), key=lambda i: ("[promessa" in str(facts[i].get("claim", ""))[:60], -(len(ks[i][0]) * 2 + len(ks[i][1]))))     # o da ficha e o mais completo ficam
+    fica = []
+    for i in ordem:
+        nums, nomes = ks[i]
+        rep = len(nums) >= 2 and any(nums <= ks[j][0] and len(nomes & ks[j][1]) >= 0.7 * len(nomes)
+                                     and facts[i].get("item") in (facts[j].get("item"), None) for j in fica)
+        # o fato da pesquisa da promessa costuma so juntar o que dois ou tres da ficha ja dizem
+        if not rep and len(nums) >= 2 and "[promessa" in str(facts[i].get("claim", ""))[:60]:
+            todos_n = set().union(*(ks[j][0] for j in fica)) if fica else set()
+            todos_p = set().union(*(ks[j][1] for j in fica)) if fica else set()
+            rep = nums <= todos_n and len(nomes & todos_p) >= 0.7 * len(nomes)
+        if not rep:
+            fica.append(i)
+    if log and len(fica) < len(facts):
+        log(f"ficha: {len(facts) - len(fica)} fato(s) repetido(s) retirado(s)")
+    return [facts[i] for i in sorted(fica)]
+
+
 def profile_block(p, bps=None, venda=None):
     lines = [f"CANAL: {p.get('name','')}",
              f"IDIOMA DE SAIDA: {p.get('language','')}  (escreva 100% neste idioma, soando nativo, como um criador local falaria, nunca como traducao)",
              f"PUBLICO-ALVO: {p.get('audience') or p.get('target_culture','')}"]
     if p.get("culture_guide"):
-        lines.append("GUIA CULTURAL E DE FALA DO PUBLICO (siga):\n" + p["culture_guide"])
+        lines.append("GUIA CULTURAL E DE FALA DO PUBLICO (siga):\n" + "\n".join(
+            l for l in SEM_REF_RX.sub("", p["culture_guide"]).split("\n") if not COTA_RX.search(l) and not GANCHO_GUIA_RX.search(l)))
     srcs = {b.get("language_detected") or b.get("language") for b in (bps or [])} - {None, "", p.get("language")}
     if srcs:
         lines.append("ADAPTACAO CULTURAL: as referencias estruturais vem de videos em " + ", ".join(sorted(srcs)) +
@@ -2879,7 +2915,8 @@ def transcricao_youtube(url, log=None):
     return info.get("title") or "", texto
 
 
-FIDELIDADE = """MODO FIDELIDADE NARRATIVA (prioridade MAXIMA, vale mais que qualquer outra regra de estilo abaixo):
+FIDELIDADE = """MODO FIDELIDADE NARRATIVA (manda na ESTRUTURA do video):
+- Se a referencia repete uma informacao, resume ou pede inscricao varias vezes, NAO copie a repeticao: a fidelidade e da estrutura, nao das redundancias.
 Voce recebe o roteiro de REFERENCIA de um video que explodiu em views. Isso NAO e uma traducao e NAO e para copiar frases: e para entender POR QUE ele funcionou e levar essa mesma FORMULA para outro idioma e outro publico, escrevendo como um narrador NATIVO desse publico escreveria.
 O que se PRESERVA (a arquitetura que gerou as views):
 - a sequencia de cenas, revelacoes e viradas, na mesma ordem e com o mesmo peso no tempo;
@@ -2902,6 +2939,7 @@ NAO transforme, por exemplo, uma historia de denuncia e insatisfacao dos consumi
 NAO invente fatos ou force equivalencias. Quando nao houver evidencias suficientes para sustentar o conflito original, SINALIZE A LIMITACAO em vez de substituir silenciosamente a narrativa.
 O resultado deve manter a mesma engenharia dramatica e a experiencia narrativa da referencia, mas com acontecimentos, informacoes, exemplos e redacao completamente originais.
 Nao pule etapas, nao antecipe revelacoes, nao junte cenas nem acrescente cenas novas que mudem a estrutura.
+O tamanho e teto: onde a ficha nao sustenta o peso que a referencia deu a um trecho, encurte o trecho.
 """
 
 
@@ -3392,7 +3430,9 @@ PRECISAO = """REGRA DE PRECISAO DOS DADOS (nada de fake news, mas sem travar a n
 1) Numero, data, nome ou percentual SO se estiver na FICHA de fatos. Estatistica geral (quantas aldeias/habitantes tem uma regiao ou pais, rankings) que NAO esteja na ficha com confianca alta: NAO escreva; diga de forma qualitativa ("milhares de aldeias", "uma das regioes mais florestadas").
 2) Dado impreciso ou conflitante: use a forma aproximada e atribuida ("cerca de", "algo entre X e Y", "segundo a reportagem de <ano>...", "as fontes divergem: A diz X, B diz Y"). Isso e honesto e nao enfraquece o texto.
 3) NUNCA misture numeros de fontes/anos diferentes como se fossem do mesmo momento: cada numero leva o seu ano ou a sua fonte quando houver mais de um para o mesmo item.
-4) O que voce nao sabe, nao afirme: troque por pergunta ou por 'ninguem registrou'. Nunca invente nome, cargo, citacao ou numero para dar cor."""
+5) O guia cultural, as referencias e os exemplos do canal valem so para ESTILO: nunca tire deles evento, data, pessoa ou comparacao historica.
+6) Nao deduza: nao conclua causa, prejuizo, lucro, sobra, falta ou ordem no tempo que a ficha nao diga com essas palavras (ex.: uma divida de DOIS imoveis nao se compara com a venda de um).
+4) O que voce nao sabe, nao afirme: omita, ou troque por pergunta. Nunca invente nome, cargo, citacao ou numero para dar cor."""
 
 _MULT = r"(?:тис\w*|млн\w*|мільйон\w*|млрд\w*|thousand|million|billion|mil\b|milh\w*|mill\w*|tausend\w*|тыс\w*)"
 
@@ -3481,6 +3521,10 @@ SOMENTE JSON: {{"fix": [{{"achar": "a frase EXATA como esta acima (sem as aspas)
                 continue
             for x in (r or {}).get("fix", []) if isinstance(r, dict) else []:
                 a, b = str(x.get("achar") or "").strip(), str(x.get("trocar") or "").strip()
+                pa, pb = set(re.findall(r"\w{3,}", a.lower())), set(re.findall(r"\w{3,}", b.lower()))
+                if a and b and len(pb & pa) < 0.3 * len(pb):       # 25/dez: a "correcao" voltou em outro idioma
+                    log("conferencia de dados: correcao recusada (mudou de idioma ou reescreveu tudo)")
+                    continue
                 if a and b and a != b and a in results[i]:
                     results[i] = results[i].replace(a, b, 1)
                     n_fix += 1
@@ -3681,19 +3725,57 @@ CONTRATO_BASE = CLICKBAIT + """
 NUNCA cite a promessa entre aspas para relativiza-la (ex.: "so 'he never spends big' isn't quite the story"). Um fato que parece contrariar o titulo
 (comprou uma casa num video sobre nao gastar) entra como PROVA a favor, com a conta que sustenta a promessa (a casa custa mais que o salario de um ano).
 
-CONTRATO DO TITULO (prioridade MAXIMA, acima de qualquer outra regra de estilo):
-O TITULO e a promessa feita ao espectador e o video CUMPRE cada promessa com dados reais. Entregue as promessas cedo (hook e primeiro terco) e volte a elas.
-PROIBIDO dizer ou insinuar que o titulo, a manchete, "o numero que voce viu por ai" ou a promessa estao errados, exagerados, nao verificados ou "nao sao o que parecem";
-PROIBIDO "nao consigo sustentar isso", "os registros nao confirmam", "estamos vendendo choque", "vamos com calma com esse numero". O narrador nunca audita o proprio titulo.
-Uma precisao a mais (ANCORA) entra como REVELACAO que aprofunda a promessa (detalhe surpreendente, contraste), nunca como correcao.
-PROIBIDO negar a promessa com outras palavras ("nao e uma cidade sem torneira", "o anuncio sozinho nao prova", "isso nao quer dizer que"): diga o que a CUMPRE
-("a torneira fica seca a maior parte do dia"). Ressalva da fonte que enfraquece a promessa fica de fora; o dado que a cumpre fica."""
+CONTRATO DO TITULO:
+O TITULO e a promessa feita ao espectador; o video cumpre cada promessa com dados reais, por inteiro, no capitulo certo (a abertura so a anuncia).
+O narrador nunca audita o proprio titulo: nada de dizer ou insinuar, com quaisquer palavras, que ele ou um numero dele esta errado, exagerado ou nao confirmado.
+Um dado mais preciso entra como REVELACAO que aprofunda a promessa, nunca como correcao; ressalva da fonte que so a enfraquece fica de fora."""
 
 
-def contrato_bloco(contrato):
+BEAT_PEDIDO_RX = re.compile(r"(?i)^\W*(inscri|cta\b|pedido de inscri|subscri|qr\b)")
+FRASE_DE_OUTRO_RX = re.compile(r"(?i)^\W*(teaser|pedido de inscri|inscri[cç]|cta\b|frase[- ](s[ií]ntese|de rebaixamento|final|de fecho|ponte))")
+
+
+def beats_sem_secoes(beats, abre, ponte):
+    """25/dez: abertura, passagem e pedido tem campo proprio; na lista de batidas viravam o mesmo pedido 2 a 5 vezes."""
+    bs = [str(b) for b in beats or []]
+    if abre and bs and re.match(r"(?i)^\W*(hook|abertura|gancho de abertura)", bs[0]):
+        bs = bs[1:]
+    if ponte and bs and re.match(r"(?i)^\W*(rehook|ponte|passagem|transi)", bs[-1]):
+        bs = bs[:-1]
+    limpo = []
+    for b in bs:
+        if BEAT_PEDIDO_RX.match(b):
+            continue
+        b = " ".join(f for f in re.split(r"(?<=[.!?])\s+|(?<=[.!?]['’\"])\s+", b) if not FRASE_DE_OUTRO_RX.match(f)).strip()
+        if b:
+            limpo.append(b)
+    return limpo
+
+
+def donos_das_promessas(contrato, chs, facts_by_id):
+    """-> {trecho da promessa: n do 1o capitulo do plano cuja ficha traz o numero dela}. Sem numero ou sem dono: fica para todos."""
+    donos = {}
+    for c in contrato or []:
+        nums = {re.sub(r"[.,]", "", x) for x in re.findall(r"\d+(?:[.,]\d+)*", str(c.get("dado_real") or ""))}
+        nums = {x for x in nums if not (len(x) == 4 and x.startswith(("19", "20")))}          # ano sozinho nao identifica a entrega
+        if c.get("veredito") not in ("ENTREGA", "ANCORA") or not nums:
+            continue
+        for ch in chs:
+            txt = " ".join(str(facts_by_id[i].get("claim", "")) for i in ch.get("facts") or [] if i in facts_by_id)
+            if nums & {re.sub(r"[.,]", "", x) for x in re.findall(r"\d+(?:[.,]\d+)*", txt)}:
+                donos[c["trecho"]] = ch["n"]
+                break
+    return donos
+
+
+def contrato_bloco(contrato, donos=None, cap=None):
     linhas = []
     for c in contrato or []:
         v = c.get("veredito")
+        dono = (donos or {}).get(c.get("trecho"))
+        if dono and cap and dono != cap:
+            linhas.append(f"- «{c['trecho']}»: a entrega com o dado e do capitulo {dono}; aqui nao antecipe nem reconte o numero.")
+            continue
         if v == "GANCHO":
             linhas.append(f"- «{c['trecho']}» (promessa narrativa): o video ENTREGA isso pela historia, com os fatos da ficha (ex.: 'segredo' = a causa escondida revelada).")
         elif v in ("ENTREGA", "ANCORA"):
@@ -3745,7 +3827,7 @@ Sua tarefa NAO e corrigir o titulo: e achar o DADO REAL que CUMPRE o espirito de
 Ate 4 buscas, 3 melhores paginas (portais, censo, relatorios, jornais). Depois decida:
  "ENTREGA" = o dado real cumpre o ESPIRITO da promessa: arredondamento ou numero da mesma ordem (2k para 2.767 moradores; R300k para casas de R320 mil), exagero de gatilho
    que descreve uma realidade verdadeira ("No Tap Water" e a agua so vem em certas horas / muitas casas sem torneira dentro = ENTREGA; excecoes nao contam).
- "ANCORA" = o dado real e do MESMO lugar/assunto e esta PROXIMO; cumpre com uma precisao a mais que a narracao diz como revelacao
+ "ANCORA" = o dado real e do MESMO sujeito do titulo (outra pessoa, familia ou empresa NUNCA serve) e esta PROXIMO; cumpre com uma precisao a mais que a narracao diz como revelacao
    (ex.: titulo "casas de R150 mil" e o anuncio mais barato de R150 mil e um TERRENO, casas a partir de R320 mil ->
    "por R150 mil voce compra o chao; a casa em cima ja custa o dobro"). Casa/imovel/terreno, "sem agua" = torneira seca a maior parte do dia, etc.
  "FALSO" = SO quando o nucleo e errado de natureza: numero 3x+ maior/menor, OUTRO lugar/assunto, ou a condicao nao existe de jeito nenhum
@@ -3797,6 +3879,8 @@ JSON: {{"veredito": "ENTREGA|ANCORA|FALSO|SEM_BASE", "numero_titulo": 12000, "nu
         c.update(veredito=v if v in ("ENTREGA", "ANCORA", "FALSO", "SEM_BASE") else "PENDENTE",
                  dado_real=str(r.get("dado_real") or ""), frase=str(r.get("frase") or ""), troca=str(r.get("troca") or ""),
                  fontes=[f.get("url") for f in fs][:4])
+        if c["veredito"] not in ("ENTREGA", "ANCORA"):       # 25/dez: o que nao cumpre a promessa nao entra na ficha (trazia outra pessoa)
+            fs = []
         for f in fs:
             fatos.append({"id": "", "claim": f"[promessa «{c['trecho']}»] {f['claim']}", "url": f.get("url", ""), "publication": f.get("publication", ""),
                           "excerpt": f.get("excerpt", ""), "source_type": f.get("source_type", ""), "date": f.get("date", ""),
@@ -3910,6 +3994,59 @@ ROTEIRO:
     return ruins
 
 
+def valida_final(antes, results, chs, itens, facts, contrato, sub_map, venda, rep):
+    """Depois dos cortes, sem IA: o que a revisao NAO podia quebrar. -> {"bloqueios": [...], "avisos": [...]}"""
+    import revisao_repeticao as RR
+    blo, avi = [], []
+    n = len(chs)
+    a, d = [antes[i] for i in range(n)], [results[i] for i in range(n)]
+    ja, td = " ".join(a), " ".join(d)
+    if itens:
+        fa = {k for _, k in confere_itens(itens, chs, antes)}
+        fd = {k for _, k in confere_itens(itens, chs, results)}
+        if fd - fa:
+            blo.append("item da lista sumiu depois dos cortes: " + ", ".join(itens[k]["nome"] for k in sorted(fd - fa)))
+        if fd & fa:
+            avi.append("item da lista nao localizado pelo nome: " + ", ".join(itens[k]["nome"] for k in sorted(fd & fa)))
+    if RR.posicoes(a) != RR.posicoes(d):
+        blo.append("a sequencia de posicoes do ranking mudou")
+    for i in range(n):
+        if len(d[i].split()) < 0.4 * len(a[i].split()):
+            blo.append(f"capitulo {i + 1} perdeu mais de 60% do texto")
+    if venda:
+        marca = r"⟦CTA⟧.*?⟦/CTA⟧"
+        if re.findall(marca, ja, re.S) != re.findall(marca, td, re.S):
+            blo.append("o trecho de venda mudou depois da revisao")
+        if not re.search(marca, d[-1], re.S):
+            avi.append("a venda principal nao esta marcada no ultimo capitulo")
+    for n_, t_ in (sub_map or {}).items():
+        q_a, q_d = len(RR.SUB_RX.findall(a[n_ - 1])), len(RR.SUB_RX.findall(d[n_ - 1]))
+        if q_d < min(q_a, len(t_)):
+            blo.append(f"pedido de inscricao do capitulo {n_} sumiu")
+        elif not q_d:
+            avi.append(f"capitulo {n_} sem o pedido de inscricao planejado")
+    ruins = {i for i in range(n) if desmentidos(d[i])}
+    if ruins:
+        blo.append("frase que desmente o titulo no(s) capitulo(s) " + ", ".join(str(i + 1) for i in sorted(ruins)))
+    nums = lambda t: {re.sub(r"[.,]", "", x) for x in re.findall(r"\d+(?:[.,]\d+)*", t)}
+    sem_base = " ".join(m["era"] for m in (rep or {}).get("mudancas", []) if m.get("tipo") == "sem_base")
+    sumidos = nums(ja) - nums(td) - nums(sem_base)
+    if sumidos:
+        blo.append("numeros que sumiram do roteiro: " + ", ".join(sorted(sumidos)[:10]))
+    for c in contrato or []:
+        if c.get("veredito") in ("ENTREGA", "ANCORA"):
+            x = nums(str(c.get("dado_real") or "")) & nums(ja) - nums(sem_base)     # precisao vence: numero sem apoio nao e entrega
+            if x and not x & nums(td):
+                blo.append(f"a promessa «{c.get('trecho')}» perdeu o dado que a entregava")
+    if facts:
+        susp = lambda r: {fr for v in audita_dados(r, facts, len(itens) if itens else 0).values() for fr, _ in v}
+        novas = susp({i: d[i] for i in range(n)}) - susp({i: a[i] for i in range(n)})
+        novas = {f for f in novas if f not in ja}
+        if novas:
+            avi.append("frase reescrita com dado a conferir: " + " | ".join(sorted(novas))[:300])
+    return {"bloqueios": blo, "avisos": avi}
+
+
 def confere_itens(itens, chs, results):
     """Item de verdade AUSENTE: nem no capitulo dele nem em qualquer parte do roteiro (citado 2+ vezes no roteiro inteiro tambem vale).
     -> [(capitulo_idx, item_idx)]. (Antes so olhava o capitulo do plano e acusava item que estava em outro capitulo.)"""
@@ -3933,8 +4070,9 @@ def confere_itens(itens, chs, results):
 def capacidade(facts, itens):
     """Quantas palavras a ficha sustenta sem repetir. Calibrado no historico: biografias com 13-22 fatos sairam bem com 3.000-3.700; broches (62 fatos, 10 itens) repetiu ao pedir 7.500."""
     if itens:
-        por_fato = 90 if len(itens) <= 5 else 35        # poucos itens: o video conta a historia de cada um a fundo
-        return 450 + sum(min(3500, 220 + por_fato * sum(1 for f in facts if f.get("item") == k)) for k in range(len(itens)))
+        # 25/dez: 39 fatos / 4 familias renderam ~2.200 palavras sem repetir (o calculo antigo dava 4.100)
+        fixo, por_fato, ini = (150, 50, 300) if len(itens) <= 5 else (220, 35, 450)
+        return ini + sum(min(3500, fixo + por_fato * sum(1 for f in facts if f.get("item") == k)) for k in range(len(itens)))
     return 600 + 170 * len(facts)
 
 
@@ -3992,13 +4130,13 @@ NAO invente. Fato que so reformula um que ja sabemos nao conta. Sem intro/conclu
     return dedup_and_number_facts(facts + novos)
 
 
+# 25/dez (auditoria externa): UM criterio so, usado no plano, na escrita e na revisao
+CRITERIO_RETOMADA = ("REPETICAO: uma retomada so entra se for necessaria para compreender, acrescentar conhecimento, estabelecer uma relacao "
+                     "relevante ou transformar o significado de algo ja apresentado. Parafrase sem progressao e redundancia.")
+NAO_REPITA = "O espectador lembra de tudo acima: aplique a regra de REPETICAO."
+
 REGRA_DURACAO = """
-REGRAS DE DURACAO E NAO-REPETICAO (valem sobre a estrutura mestre):
-- Tempo extra se preenche com CAMADA NOVA (caso, historia, erro comum, comparacao, objecao, exemplo), NUNCA reafirmando ou resumindo.
-- Cada item/bloco tem um FORMATO proprio em "formato" (ex.: cena, erro comum, antes/depois, historia, duvida do espectador, teste pratico); dois seguidos nunca iguais.
-- Ritual fixo (um teste, um bordao, um fecho-padrao) aparece em NO MAXIMO 3 itens do video, e voce diz em quais.
-- Cada conselho, regra, ressalva ou conceito recorrente tem UM UNICO capitulo dono: liste em "ideias_proprias" do capitulo (frases curtas). Um conceito-lente do canal aparece no maximo 3 vezes, cada vez com algo novo.
-- Nunca recapitule itens no meio do video ("ja vimos A e B"). Resumo, se houver, so no ultimo capitulo.
+DURACAO: a DURACAO ALVO e o maximo. Tempo extra se preenche com CAMADA NOVA (caso, historia, comparacao, objecao, exemplo), nunca reafirmando; sem material, o video sai menor.
 """
 
 
@@ -4010,11 +4148,11 @@ CURVA DE RETENCAO DESTE VIDEO (crie do zero, a partir DESTA historia; nao e um m
 - Nao e checklist, sequencia, rodizio nem quantidade minima: escolha quais usar, onde, quando, com que intensidade e frequencia, pela historia, o publico, a promessa do titulo, a duracao e a riqueza dos fatos. Video curto pode ser sofisticado; video longo pode ser simples.
 - Sempre presentes como principios: ritmo, densidade de informacao, identificacao emocional e imprevisibilidade.
 - A duracao muda a distribuicao e a profundidade: toda curiosidade tem recompensa, e o espectador nao passa muito tempo sem algo novo.
-- Todo gancho e toda recompensa saem de um fato da ficha. Sem material, encurte: nunca invente nem repita.
+- Todo gancho e toda recompensa saem de um fato da ficha.
 ABERTURA: o gancho dos primeiros 30 s e SEMPRE forte (e a parte mais importante do video): concreto, saido de um fato da ficha, entendido sem contexto, puxando para a primeira descoberta. O que muda de um video para outro e o MECANISMO (como ele prende), nunca a forca.
 FINAL: escolha o mecanismo que serve a ESTA historia; dar um novo sentido a tudo o que foi mostrado e so uma das possibilidades, nao o padrao.
 Antes de decidir, leia as ABERTURAS E FINAIS ja publicados (se houver) e use mecanismos DIFERENTES deles, principalmente dos 2 mais recentes. Trocar so as palavras nao vale.
-No JSON, inclua "tipo_abertura" e "tipo_final" (o mecanismo escolhido, em poucas palavras, em portugues), "forma" (1 frase: o desenho desta curva) e, em cada capitulo, "momentos": lista em ordem de {"recurso": "...", "fato_ou_pergunta": "o que concretamente", "paga": "onde e como e respondido"}. "open_loop" e "rehook_end" podem ficar vazios onde a historia nao pedir.
+No JSON, inclua "tipo_abertura" e "tipo_final" (o mecanismo escolhido, em poucas palavras, em portugues), e "forma" (1 frase: o desenho desta curva).
 """ + (("FORMAS JA USADAS NESTE CANAL (a deste video tem de ser claramente DIFERENTE na abertura, no desenho e no fecho):\n" + anteriores + "\n") if anteriores else "")
 
 
@@ -4062,56 +4200,11 @@ def aberturas_e_finais(canal_id, n=4):
 def ganchos_instr(c):
     """O capitulo segue os momentos que o diretor criou para ELE."""
     ms = [m for m in (c.get("momentos") or []) if isinstance(m, dict)]
-    base = ("RETENCAO: no ritmo que ESTA historia pede, com intervalos desiguais e sempre algo novo. Nunca anuncie o recurso, use frase pronta, repita ou invente.")
+    base = ("RETENCAO: no ritmo que ESTA historia pede, com intervalos desiguais e sempre algo novo. Nunca anuncie o recurso nem use frase pronta.")
     if not ms:
         return base
     return base + "\nMOMENTOS PLANEJADOS PARA ESTE CAPITULO (em ordem; encaixe com naturalidade e pule o que os fatos nao sustentarem):\n" + "\n".join(
         f"- {m.get('recurso', '')}: {m.get('fato_ou_pergunta', '')}" + (f" (paga: {m.get('paga')})" if m.get("paga") else "") for m in ms)
-
-
-def enxuga(results, chs, sub_map, cfg, lang, log, itens=None):
-    """Ultima passada: a IA barata le o roteiro INTEIRO e aponta trechos que repetem algo ja dito. So APAGA, e so o que o codigo confere:
-    o trecho existe, a ideia original aparece ANTES dele (citacao literal) e o total apagado nao passa de 15%."""
-    texto = "\n\n".join(f"[[CAPITULO {i + 1}]]\n{results[i]}" for i in range(len(chs)))
-    try:
-        d = call_json("qa", "Voce e editor de retencao. So corta, nunca reescreve.", f"""Roteiro narrado ({lang}). Os capitulos foram escritos em separado. Leia inteiro como o espectador.
-Aponte trechos que o espectador JA OUVIU: mesma regra/conselho/explicacao/conceito dito de novo (mesmo com outras palavras), recapitulacao no meio do video,
-rotulo de roteiro vazado na narracao, despedida ou "no proximo video" antes do final sobre algo que ainda vem neste video, paragrafo que so enche.
-Cada corte: "trecho" = frases inteiras copiadas EXATAMENTE (o texto tem de continuar fluindo sem elas); "ja_dito" = frase copiada EXATAMENTE de um ponto ANTERIOR que ja disse aquilo (vazio so para rotulo vazado ou despedida fora de hora).
-NAO corte: o nome/numero que abre cada item, venda (⟦CTA⟧), pedido de inscricao, resumo do ultimo capitulo.
-Responda SOMENTE JSON: {{"cortes": [{{"trecho": "...", "ja_dito": "...", "motivo": "repeticao|recap|rotulo|despedida|enchimento"}}]}}
-
-ROTEIRO:
-{texto}""", cfg, "qa", log)
-    except Exception as e:                             # noqa: BLE001 - nunca derruba o roteiro
-        log(f"enxugamento pulado ({str(e)[:90]})")
-        return
-    cortes = [c for c in (d.get("cortes") or []) if isinstance(c, dict)]
-    total = sum(len(results[i].split()) for i in range(len(chs))) or 1
-    fora, n = 0, 0
-    for c in cortes:
-        t = str(c.get("trecho") or "").strip()
-        antes = str(c.get("ja_dito") or "").strip()
-        if len(t) < 6 or "CTA⟧" in t or len(t.split()) > 160 or (not antes and str(c.get("motivo")) not in ("rotulo", "despedida")):
-            continue
-        for i in range(len(chs)):
-            pos = results[i].find(t)
-            if pos < 0:
-                continue
-            anterior = "\n".join([results[j] for j in range(i)] + [results[i][:pos]])
-            venda_ = any(m.start() < pos + len(t) and pos < m.end() for m in re.finditer(r"⟦CTA⟧.*?⟦/CTA⟧", results[i], re.S))
-            # a frase curta que apresenta um item (o "titulo" falado dele) nunca sai; nem o fecho do video
-            abre_item = any(len(fr.split()) <= 8 and any(_tem_talo(x, _norm_nome(fr)) for x in _talos(it))
-                            for fr in re.split(r"(?<=[.!?…])\s+", t) for it in (itens or []))
-            fecho = i == len(chs) - 1 and pos > 0.75 * len(results[i])
-            insc = (i + 1) in sub_map and re.search(r"odeb|odb[eě]r|subscri|inscr|abonn|suscri|iscriv|подпи|підпи", t, re.I)
-            if venda_ or insc or abre_item or fecho or (antes and antes not in anterior) or fora + len(t.split()) > 0.15 * total:
-                break
-            results[i] = re.sub(r"\n[ \t]*(\n[ \t]*)+", "\n\n", (results[i][:pos] + results[i][pos + len(t):]).replace("  ", " ")).strip()
-            fora += len(t.split())
-            n += 1
-            break
-    log(f"enxugamento: {n} trecho(s) repetido(s) cortado(s), {fora} palavras" if n else "enxugamento: nada repetido para cortar")
 
 
 def _v2():
@@ -4122,41 +4215,39 @@ CRAFT_V2 = """Voce e um roteirista de elite de YouTube. O roteiro sera NARRADO (
 
 O QUE PRENDE O ESPECTADOR (principios, nao formulas):
 - VALOR CEDO E SEMPRE: confirme logo a promessa do titulo e entregue a primeira descoberta relevante cedo. Cada trecho entrega algo concreto (um fato, uma cena, uma explicacao, uma virada); a curiosidade nasce do que foi entregue, nunca de suspense vazio.
-- PROGRESSAO: as revelacoes ficam mais significativas ao longo do video; o final e o que ESTA historia pede (veja a direcao), sem revelar algo escondido o video inteiro.
+- PROGRESSAO: as revelacoes ficam mais significativas ao longo do video; o final e o que ESTA historia pede (veja a direcao), sem esconder uma revelacao o video inteiro so para segurar o espectador.
 - CONTEXTO DENTRO DA CENA: explicacao entra quando o espectador precisa dela para entender o que esta acontecendo, nunca em bloco.
 - ESPECIFICIDADE: nomes, numeros, lugares, objetos, datas. Nada generico ("muitas pessoas", "algo incrivel").
-- NATURALIDADE: frases que alguem diria em voz alta no idioma do canal; ritmo variado conforme o momento; pergunta retorica so quando e genuina; sem "mas isso nao e tudo", sem teaser vazio, sem repetir o que ja foi dito, sem resumo no fim de cada capitulo, sem encher linguiça.
-- NUNCA invente fatos. Se nao tiver certeza de um dado, use formulacao cautelosa ou omita.
+- NATURALIDADE: frases que alguem diria em voz alta no idioma do canal; ritmo variado conforme o momento; pergunta retorica so quando e genuina; sem "mas isso nao e tudo" nem teaser vazio.
+- """ + CRITERIO_RETOMADA + """
 - NUMEROS: escreva SEMPRE em ALGARISMOS (7, 1928, 2.750, "15 milhoes"). O estudio de video le os numeros do texto para montar os graficos.
 - Saida: texto corrido de narracao, paragrafos separados por linha em branco. SEM titulos, SEM markdown, SEM marcacoes de direcao, SEM comentarios sobre o que voce fez."""
 
 HIERARQUIA = """HIERARQUIA DAS INSTRUCOES (quando duas regras discordarem, vale a de cima):
-1. Precisao factual (so a ficha de pesquisa) e o CONTRATO DO TITULO.
-2. Exigencias e configuracoes do dono do canal (CTA, venda, lista, duracao, proibidos, observacoes; e, no modo FIDELIDADE, a estrutura da referencia).
-3. A DIRECAO CRIATIVA deste video (definida pelo diretor no plano).
-4. Guia cultural e naturalidade da lingua.
-5. Regras gerais de oficio."""
+1. Precisao factual (so a ficha de pesquisa). Nenhuma formulacao do titulo autoriza afirmar o que a ficha nao sustenta.
+2. CONTRATO DO TITULO: cumpra o espirito dele com fatos da ficha.
+3. Exigencias e configuracoes do dono do canal (CTA, venda, lista, duracao, proibidos, observacoes; e, no modo FIDELIDADE, a estrutura da referencia).
+4. A DIRECAO CRIATIVA deste video (definida pelo diretor no plano).
+5. Guia cultural e naturalidade da lingua.
+6. Regras gerais de oficio."""
 
 PLANO_V2 = """
 COMO VOCE (DIRETOR CRIATIVO) DEVE USAR O MATERIAL DO CANAL:
 - A ESTRUTURA MESTRE / BLUEPRINT acima e uma BIBLIOTECA de mecanismos que funcionaram nas referencias deste canal, NAO um molde. Escolha os mecanismos que servem a ESTE titulo, a ESTA pesquisa, a este publico e a esta duracao. Percentuais e curvas sao referencia flexivel (exceto no modo FIDELIDADE, em que a estrutura da referencia manda). Nao crie vale de tensao, capitulo de contexto ou suspense prolongado so porque aparecem na referencia; separe o que e marca do canal (voz, humor, tipo de abertura, tipo de payoff) do que foi acidente de um video.
 - Preserve o que torna o canal diferente: voz, registro, humor, relacao com o espectador. O MECANISMO da abertura e do final NAO e marca do canal: muda de video para video.
-- Valor progressivo: a promessa do titulo e confirmada cedo; a primeira descoberta relevante vem logo; cada capitulo entrega algo concreto; as revelacoes crescem. Nunca guarde todo o valor para o fim.
 - Resolva AQUI os conflitos entre estrutura mestre, guia cultural, regras gerais e pedidos do dono (ex.: tom solene x conversacional: diga como equilibrar). O escritor NAO deve resolver conflito criativo sozinho.
-- Extensao: distribua as palavras pela DENSIDADE da ficha e pela importancia narrativa (capitulo com mais fatos e momento forte = mais palavras); a soma deve ficar perto da DURACAO ALVO. Se a pesquisa nao sustenta essa duracao com qualidade, diga em "aviso_extensao" (sem encher).
+- Extensao: distribua as palavras pela DENSIDADE da ficha e pela importancia narrativa (capitulo com mais fatos e momento forte = mais palavras); a soma nao passa da DURACAO ALVO. Se a pesquisa nao sustenta essa duracao, diga em "aviso_extensao".
 
 ALEM do JSON pedido acima, inclua (o escritor de cada capitulo so vera o capitulo dele + estes campos, nunca a estrutura mestre crua):
-- "direcao": texto da DIRECAO CRIATIVA deste video para o escritor: voz e registro, ritmo, humor, como abrir e fechar, quanto e que tipo de curiosidade usar, como equilibrar os conflitos acima, e os mecanismos do canal escolhidos para este video (com o como). Compacte redundancias, nao conhecimento: o tamanho que for preciso, sem repetir o que ja esta nas regras.
-- "mapa_loops": [{"pergunta": "pergunta genuina que o video abre", "abre": 1, "fecha": 4}]  (toda pergunta aberta tem capitulo que a fecha)
+- "direcao": a DIRECAO CRIATIVA para o escritor, curta: voz, registro, humor e ritmo deste video. Sem fatos, sem pedido de inscricao, sem molde igual para todos os capitulos e sem frequencia de recursos ("a cada X segundos"); nao repita o que ja esta nas regras.
 - "aviso_extensao": "" ou o motivo de a pesquisa nao sustentar a duracao.
 E, em CADA capitulo, alem dos campos ja pedidos:
-- "entrega": o valor concreto que o espectador recebe aqui;
-- "momento": o tipo de momento e a intensidade (ex.: "descoberta 6/10", "contexto dentro da cena 4/10", "escolha na pratica 9/10", "veredito direto 8/10");
-- "revela": o que este capitulo revela (fatos exclusivos dele);
-- "nao_repetir": o que ja foi contado antes e nao volta;
 - "reservado": o que fica para capitulos posteriores (nao antecipar);
-- "transicao": a funcao narrativa da passagem para o proximo (ex.: "a consequencia puxa a proxima pergunta");
-- "words": as palavras deste capitulo pela densidade e importancia (nao todas iguais)."""
+- "words": o teto de palavras deste capitulo pela densidade e importancia (nao todas iguais).
+CADA COISA TEM UM DONO SO (o escritor recebe todos os campos juntos; o que aparece em dois ele escreve duas vezes):
+- abertura: somente em "hook.idea"; passagem entre capitulos: somente em "rehook_end"; pedido de inscricao e teaser: somente em "inscricoes"/"subscribe".
+- "beats": o que ACONTECE no meio do capitulo, uma linha curta por batida, apontando os fatos sem reconta-los. Sem abertura, ponte, pedido de inscricao, resumo, frase-sintese nem contagem de palavras.
+- cada fato da ficha pertence a UM capitulo (o que diz a mesma coisa que outro nao conta de novo)."""
 
 
 def mapa_compacto(plan, chs):
@@ -4359,6 +4450,7 @@ def generate(job, cfg):
     if fid:
         ctx = FIDELIDADE + "\n" + ctx
 
+    rep = None
     ver_stats, aud_stats = {}, {"suspeitas": 0, "corrigidas": 0}              # para o selo de confianca do roteiro
     # 30/nov: CONTRATO DO TITULO em paralelo com a lista e a pesquisa (as promessas do titulo ganham pesquisa propria)
     contrato, contrato_fatos, f_contrato, ex_contrato = [], [], None, None
@@ -4414,7 +4506,7 @@ def generate(job, cfg):
         for f in facts:
             if f.get("item") != -1:
                 f["item"] = idx[f["item_nome"]]
-        facts = dedup_and_number_facts(facts)
+        facts = sem_fatos_repetidos(dedup_and_number_facts(facts), log)
         log(f"pesquisa por item pronta: {len(facts)} fatos para {len(itens)} itens ({int(time.time()-t0)}s)")
     elif job.get("research", True):
         stage("pesquisa")
@@ -4462,6 +4554,7 @@ Regras: NÃO invente. Confiança 'alta' SÓ com URL+excerpt>50+fonte primária/i
         ex_contrato.shutdown(wait=False)
         if contrato_fatos:
             facts = dedup_and_number_facts(facts + contrato_fatos)
+        facts = sem_fatos_repetidos(facts, log)
     ajusta_contrato(title, contrato, bool(info_lista.get("perspectiva")))
     if job.get("promessa_livre"):                      # 18/dez: o dono mandou gerar mesmo assim
         for c in contrato:
@@ -4511,12 +4604,12 @@ Sem intro/conclusão. NÃO invente.""", cfg, "research", log)
         if n_fontes < 6:
             log(f"⚠ pesquisa fraca ({n_fontes} fatos com fonte): título de opinião, segue sem afirmar números")
     # 23/dez: a duracao pedida cabe no material? Se nao, pesquisa camada nova; se ainda nao, o roteiro sai menor (nunca cheio de linguica)
-    if facts and not cong and not fid:
+    if facts and not cong:
         cap = capacidade(facts, itens)
         if total > 1.15 * cap and job.get("research", True) and os.environ.get("DG_ROT_APROFUNDA", "1") != "0":
             stage("aprofundando a pesquisa")
             log(f"duração pedida ~{total} palavras, material sustenta ~{cap}: pesquisando camadas novas")
-            rodadas = int(os.environ.get("DG_ROT_CAMADAS") or (4 if itens else 2))
+            rodadas = int(os.environ.get("DG_ROT_CAMADAS") or 2)
             for rodada in range(rodadas):               # uma camada por rodada, ate caber ou o material secar
                 if total <= 1.15 * cap:
                     break
@@ -4532,6 +4625,8 @@ Sem intro/conclusão. NÃO invente.""", cfg, "research", log)
             total = cap
             n = max(2, round(total / cw))
             per = round(total / n)
+            if fid and original:                       # a referencia da a estrutura; o material da o tamanho
+                orig_chunks = divide_original(original, n)
     # 14/dez: REGUA DA REFERENCIA - pesquisa as cenas/quedas/falas que a referencia tem (so com Fidelidade narrativa)
     regua_on = bool(fid and original and os.environ.get("DG_ROT_REGUA", "0") == "1")
     moms = []
@@ -4572,8 +4667,9 @@ Sem intro/conclusão. NÃO invente.""", cfg, "research", log)
     stage("plano")
     facts_in_plan = (f"\nFICHA DE PESQUISA NUMERADA (fatos verificados na web; confianca 'baixa' so com ressalva; onde as fontes divergem, use a divergencia como tensao):\n{facts_all}\n" if facts else "")
     SUB_PLANO = ('"subscribe": {"promise": "a PROMESSA DE SERIE: o que quem se inscreve vai receber nos proximos videos, concreta, especifica deste universo do titulo e verdadeira (ex.: \'cada semana, uma cidade que vive em cima de uma fronteira\'), em 1 frase no idioma do canal", '
-                 '"teaser": "um gancho REAL do proximo video, ligado a uma pergunta NOVA que este video desperta (as deste video sao respondidas nele) (o que vai ser mostrado e por que vale ver)", '
-                 '"why_now": "por que se inscrever agora e nao depois (ex.: o proximo video responde essa pergunta nova; so inscritos sao avisados; o canal e novo e depende disso), SEM mentir e SEM inventar numeros"},\n ')
+                 '"teaser": "um gancho REAL do proximo video, ligado a uma pergunta NOVA que este video desperta (as deste video sao respondidas nele) (o que vai ser mostrado e por que vale ver)" '
+                 '},\n '
+                 '"inscricoes": [{"chapter": 2, "momento": "a descoberta depois da qual o pedido cabe sem interromper"}] (voce decide onde e quantas, conforme a historia; o fecho sempre tem o seu; o teaser e algo que ESTE video NAO contou),\n ')
     FID_PLANO = 'IMPORTANTE (FIDELIDADE NARRATIVA): o plano deve espelhar a ENGENHARIA DRAMATICA da referencia — mesmo conflito central, mesma tese/perspectiva, mesma natureza de abordagem, mesma progressao emocional, mesma logica do climax. Em cada capitulo, os "beats" devem cumprir a MESMA FUNCAO NARRATIVA dos beats correspondentes da referencia (ex.: se a referencia tem um beat de "revelacao chocante que quebra a expectativa", o novo capitulo deve ter um beat com essa mesma funcao, usando fatos do novo assunto). O "adaptation_map" deve explicar qual fato/evidencia nova cumpre a funcao do beat original. Se nao houver evidencia suficiente para um beat critico, marque no adaptation_map como "LIMITACAO: evidencias insuficientes para sustentar [funcao do beat original]" em vez de inventar.'
     ITENS_PLANO = ""
     if itens:
@@ -4592,25 +4688,24 @@ Sem intro/conclusão. NÃO invente.""", cfg, "research", log)
 {ITENS_PLANO}
 TITULO DO VIDEO: {title}
 {('NOTAS DO PRODUTOR: ' + extra) if extra else ''}
-DURACAO ALVO: ~{total} palavras narradas.
+DURACAO MAXIMA: {total} palavras narradas (se a ficha sustenta menos, planeje menos).
 {('ROTEIRO DE REFERENCIA (o video que viralizou; base da FORMULA, nao para traduzir):' + chr(10) + original + chr(10) + 'Antes dos capitulos, preencha "winning_formula": 8 a 12 itens curtos dizendo O QUE faz esse roteiro funcionar, OBRIGATORIAMENTE incluindo: (1) CONFLITO CENTRAL (o motor dramatico), (2) TESE e PERSPECTIVA NARRATIVA (angulo: critica, investigacao, denuncia, decadencia, revelacao, etc.), (3) NATUREZA DA ABORDAGEM (o que NÃO mudar: se e denuncia, nao virar inovacao; se e decadencia, nao virar superacao), (4) PROGRESSAO DRAMATICA e ESCALADA EMOCIONAL (como a tensao sobe, picos, jornada do espectador), (5) PROMESSA DO TITULO/THUMBNAIL (expectativa criada e como e cumprida/traida/superada), (6) LOGICA DO CLIMAX E CONCLUSAO (cadeia causal, revelacoes encadeadas, payoff final), (7) mecanismo do hook, (8) ganchos abertos e payoffs nos mesmos pontos, (9) ritmo e tom. No plano, o capitulo k cobre o k-esimo bloco de ~' + str(per) + ' palavras da referencia, na MESMA ordem; em "beats" liste as batidas reais daquele bloco (o que acontece, qual numero, qual virada) ja ADAPTADAS ao publico do canal; "adaptation_map" diz o que trocou e por que — a FUNCAO NARRATIVA de cada beat deve ser preservada, nao o fato em si. Mesmo mecanismo de hook do original, com palavras e exemplos do publico-alvo.') if original else ''}
 
-Crie o PLANO COMPLETO do roteiro com EXATAMENTE {n} capitulos (~{per} palavras cada). Pense como estrategista de retencao: cada curiosidade aberta precisa de recompensa.
+Crie o PLANO COMPLETO do roteiro com EXATAMENTE {n} capitulos (ate {per} palavras cada; menos onde a ficha nao sustentar). Pense como estrategista de retencao: cada curiosidade aberta precisa de recompensa.
 {FID_PLANO if fid else ''}
 Se ha adaptacao de outra cultura, crie o mapa de adaptacao (original -> equivalente na cultura-alvo).
 {('VENDA ATIVADA: inclua no JSON o campo "ctas" com as chamadas de venda e em que capitulo entram. Posicao: ' + ('so no ultimo capitulo (tipo principal)' if venda.get('onde') == 'fim' else 'uma insercao curta no meio do video (tipo ponte) e a principal no ultimo capitulo') + f'; no maximo {min(2, int(venda.get("n_ctas") or 2))} no total. Em "objetivo", diga qual necessidade do PUBLICO DA OFERTA o roteiro ja despertou ali (nunca o problema especifico do video como algo que o produto resolve).') if venda else ''}
-{'Em cada capitulo, liste em "facts" os IDs (ex.: "F3") dos fatos da ficha que ele vai usar (5 a 12 por capitulo; o mesmo fato pode aparecer em mais de um se necessario). Cada capitulo so recebera os fatos que voce listar.' if facts else ''}
+{'Em cada capitulo, liste em "facts" os IDs (ex.: "F3") dos fatos da ficha que ele vai usar (cada fato em um capitulo so). Cada capitulo so recebera os fatos que voce listar.' if facts else ''}
 
 Responda SOMENTE com JSON:
 {{"title_promise": "cada promessa do titulo e COMO ela e cumprida (com o fato); nunca o que nao sera entregue",
- "hook": {{"type": "...", "idea": "como abrir em 30s"}},
+ "hook": {{"idea": "a abertura de 30s; e o unico lugar onde ela e descrita"}},
  {'"winning_formula": ["..."], ' if original else ''} {SUB_PLANO if sub_on else ''}"adaptation_map": [{{"original": "...", "adapted": "..."}}],
  {'"ctas": [{"chapter": 3, "tipo": "ponte|principal", "objetivo": "o que essa chamada faz"}],' if venda else ''}
- "chapters": [{{"n": 1, "items": [], "title": "nome interno", "job": "funcao narrativa", "beats": ["batidas em ordem"], "facts": ["F1"], "open_loop": "pergunta aberta no capitulo",
-   "payoff": "o que e entregue", "rehook_end": "gancho final p/ o proximo", "opens_with": "como abre (ponte do anterior)", "words": {per}}}]}}"""
+ "chapters": [{{"n": 1, "items": [], "title": "nome interno", "job": "funcao narrativa", "beats": ["batidas em ordem; so o que e NOVO neste capitulo"], "facts": ["F1"],
+   "rehook_end": "como passa para o proximo, sem entregar a resposta (vazio se nao precisar)", "words": {per}}}]}}"""
     if v2:
         plan_prompt = HIERARQUIA + "\n\n" + plan_prompt + "\n" + PLANO_V2 + REGRA_DURACAO
-        plan_prompt += '- "formato": o formato proprio do capitulo/itens dele; "ideias_proprias": [conselhos, regras e conceitos que SO este capitulo diz].\n'
         if not fid:
             plan_prompt += curva_instr(formas_anteriores(p.get("id")))
             ult = aberturas_e_finais(p.get("id"))
@@ -4631,6 +4726,8 @@ Responda SOMENTE com JSON:
     if not chs:
         raise RuntimeError("o plano voltou sem capitulos; tente gerar de novo")
     plan["chapters"] = chs
+    if original and len(orig_chunks) != len(chs):      # o diretor pode devolver outro numero de capitulos
+        orig_chunks = divide_original(original, len(chs))
     for n_c, c_ in enumerate(chs, 1):                  # 27/nov: a IA as vezes devolve numeros como texto ("1", "300 palavras")
         c_["n"] = n_c
         try:
@@ -4644,7 +4741,7 @@ Responda SOMENTE com JSON:
                 c_[k_] = [c_[k_]] if c_.get(k_) else []
     if v2 and chs:                                     # 11/dez: palavras pela densidade, soma perto da duracao pedida
         soma = sum(int(c_["words"]) for c_ in chs) or 1
-        if soma > 1.1 * total or (soma < 0.9 * total and not str(plan.get("aviso_extensao") or "").strip()):
+        if soma > 1.1 * total:                          # 25/dez: so encolhe; o diretor que planejou menos nao e esticado
             for c_ in chs:
                 c_["words"] = max(int(0.4 * per), round(int(c_["words"]) * total / soma))
         if str(plan.get("aviso_extensao") or "").strip():
@@ -4695,6 +4792,12 @@ Responda SOMENTE com JSON:
                 else:
                     ids_ += [f["id"] for f in facts if f.get("item") == v - 1][:limite]
             c_["facts"] = list(dict.fromkeys(ids_))
+    usados = set()                                     # cada fato e contado por um capitulo so
+    for c_ in chs:
+        so_dele = [i for i in c_.get("facts") or [] if i not in usados]
+        if len(so_dele) >= 3:
+            c_["facts"] = so_dele
+        usados.update(c_.get("facts") or [])
     cta_map = {}
     if venda:
         for c_ in plan.get("ctas") or []:
@@ -4723,30 +4826,46 @@ Responda SOMENTE com JSON:
         sub_map = {(depois[-1] if depois else (livres[-1] if livres else len(chs))): ["media"]}
         log(f"CTA de inscrição: 1 só (vídeo com venda), no capítulo {next(iter(sub_map))}")
     elif sub_on and chs:
-        # 27/nov: a quantidade vem do TAMANHO do roteiro, nao do numero de capitulos (2 capitulos = so a CTA final).
-        # CTA agressiva: ~1 a cada 900 palavras (3 a 6); so o QR: 3. Um capitulo pode levar mais de uma.
-        nn, tot_w = len(chs), sum(int(c_.get("words") or per) for c_ in chs)
-        m_ = max(3, min(6, round(tot_w / 900))) if cta_conf.get("cta_agressiva") else 3
-        niveis = ["media"] + ["forte"] * (m_ - 2) + ["final"]
-        for k_, nv in enumerate(niveis):
-            cap = nn if nv == "final" else min(nn, max(2 if nn >= 3 else 1, math.ceil(nn * (k_ + 1) / m_)))   # o 1o capitulo e o hook
-            sub_map.setdefault(cap, []).append(nv)
-        log(f"CTA de inscrição: {m_} no roteiro, nos capítulos " + ", ".join(f"{k} ({'+'.join(v)})" for k, v in sorted(sub_map.items())))
-    plan_compact = json.dumps({k: plan[k] for k in plan if k not in ("chapters", "ctas", "direcao", "mapa_loops", "aviso_extensao")}, ensure_ascii=False)
+        # 25/dez: sem cota por tamanho (gerava repeticao). O diretor escolhe os momentos; a final e garantida.
+        for c_ in plan.get("inscricoes") or []:
+            try:
+                n_ = int(c_.get("chapter") if isinstance(c_, dict) else c_)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= n_ < len(chs):
+                sub_map[n_] = ["media"]
+        sub_map[len(chs)] = ["final"]
+        log("pedido de inscrição (escolhido pelo diretor) nos capítulos " + ", ".join(str(k) for k in sorted(sub_map)))
+    plan_compact = json.dumps({k: plan[k] for k in plan if k not in ("chapters", "ctas", "direcao", "mapa_loops", "aviso_extensao")}, ensure_ascii=False)   # so a descricao usa
     # 11/dez: capitulo ENXUTO: em vez da estrutura mestre crua (10-25 mil caracteres), a direcao ja resolvida pelo diretor + o mapa
     enxuto = v2 and str(plan.get("direcao") or "").strip() and os.environ.get("DG_ROT_CTX_ENXUTO", "1") != "0"
     if enxuto:
         ctx_cap = ((FIDELIDADE + "\n") if fid else "") + HIERARQUIA + "\n\n" + profile_block(p, bps, venda) + "\n\n" + cbloco + \
             (("\n\n" + PERSPECTIVA) if info_lista.get("perspectiva") else "") + \
-            "\n\nDIRECAO CRIATIVA DESTE VIDEO (decidida pelo diretor; siga-a):\n" + str(plan["direcao"]).strip() + "\n\n" + mapa_compacto(plan, chs)
+            "\n\nDIRECAO CRIATIVA DESTE VIDEO (voz e tom; siga-a):\n" + str(plan["direcao"]).strip()
         log(f"capítulos com direção consolidada ({len(ctx_cap)} caracteres de contexto, antes {len(ctx)})")
     else:
         ctx_cap = ctx
-    outline = "\n".join(f"{c['n']}. {c.get('title','')} — {c.get('job','')} | gancho final: {c.get('rehook_end','')}" for c in chs)
+    donos = donos_das_promessas(contrato, chs, facts_by_id)
+    atribuidos = {i for c in chs for i in (c.get("facts") or []) if i in facts_by_id}
+    orfaos = [f for f in facts if f.get("id") not in atribuidos]                     # fatos que o diretor nao deu a ninguem
+
+    def outline_de(i):
+        """O que ja foi narrado vai so com o nome (o texto esta abaixo); o que vem depois, sem os numeros da revelacao."""
+        linhas = []
+        for k, c in enumerate(chs):
+            if k < i:
+                linhas.append(f"{c['n']}. {c.get('title','')}")
+            else:
+                job_ = str(c.get('job', '')) if k == i else re.sub(r"\S*\d\S*", "…", str(c.get('job', '')))
+                linhas.append(f"{c['n']}. {c.get('title','')} — {job_}")
+        return "\n".join(linhas)
 
     def chapter_facts(c):
         ids = [i for i in (c.get("facts") or []) if i in facts_by_id]
-        sel = [facts_by_id[i] for i in ids] or facts[:12]
+        sel = [facts_by_id[i] for i in ids] or orfaos[:12]          # 25/dez: nunca os fatos de outro capitulo
+        if not sel:
+            return "(este capitulo nao tem fato proprio: trabalhe o sentido e a relacao do que ja foi narrado, sem dado novo)"
         lines = []
         for f in sel:
             base = f"[{f['id']}] {f.get('claim', f.get('text', ''))}"
@@ -4767,12 +4886,10 @@ Responda SOMENTE com JSON:
         if not facts:
             return ""
         return ("\nFATOS PESQUISADOS PARA ESTE CAPITULO — USE ESTES DADOS COM EVIDÊNCIA:\n"
-                "• NÃO afirme números, datas, nomes que não estejam aqui ou sem certeza absoluta.\n"
                 "• Status CONTROVERSO: contextualize a divergência relevante; NÃO é obrigatório narrar todas as versões — contextualize o que for relevante para a narrativa e omita detalhes secundários. Não transforme versão controversa em fato definitivo.\n"
                 "• Status NAO_COMPROVADO / FONTE_NAO_VERIFICADA = NÃO use como fato afirmativo; use 'segundo...' ou omita.\n"
                 "• Status CONFIRMADO/BEM_FUNDAMENTADO: pode afirmar; cite a publicação quando fortalecer a narrativa (não precisa citar em toda frase).\n"
-                "• Status CONTRADITO: uma 2ª fonte indicou outro valor (está no fim da linha). NÃO afirme o número original: use o valor da 2ª fonte com atribuição, ou fale de forma aproximada.\n"
-                "• RASTREABILIDADE INTERNA vs ATRIBUIÇÃO NARRATIVA: cada afirmação factual deve ter correspondência com evidência (rastreabilidade interna), mas a atribuição narrativa ('segundo X', 'documento Y mostra') é opcional e a critério do ritmo narrativo.\n" + chapter_facts(c) + "\n")
+                "• Status CONTRADITO: uma 2ª fonte indicou outro valor (está no fim da linha). NÃO afirme o número original: use o valor da 2ª fonte com atribuição, ou fale de forma aproximada.\n" + chapter_facts(c) + "\n")
 
     vendas_antes = vendas_anteriores(p.get("id")) if venda else ""
 
@@ -4798,55 +4915,30 @@ Responda SOMENTE com JSON:
                         r"odebír|odebir|odběr|odber|odoberaj|feliratkoz|tilaa|εγγρα|abonuo|pretplat|претплат|"
                         r"подпиш|подпис|підпиш|підпис|구독|購読|订阅|訂閱|اشترك|subscrib", re.I)
 
-    GATILHOS = {
-        "media": ("- LACUNA DE CURIOSIDADE: abra uma pergunta NOVA (as deste video sao respondidas nele) que o PROXIMO fecha (diga qual).\n"
-                  "- COMPROMISSO: o espectador JA investiu tempo; apoie-se nisso e peca o micro-passo seguinte.\n"
-                  "- ESPECIFICIDADE: cite 1 detalhe concreto do proximo video, nao uma categoria."),
-        "forte": ("- AVERSAO A PERDA: o que a pessoa PERDE se nao se inscrever (nao ver a continuacao, nao ser avisada, ficar sem a resposta). Fale da perda, nao so do ganho.\n"
-                  "- IDENTIDADE: faca o espectador se ver como parte de um grupo.\n"
-                  "- RECIPROCIDADE: lembre, em 1 frase, o valor que ele ja recebeu de graca neste video; agora o pedido e pequeno.\n"
-                  "- URGENCIA HONESTA: o algoritmo so mostra o proximo a quem se inscreve; sem inscricao o video pode nunca chegar a ele."),
-        "final": ("- CICLO ABERTO (Zeigarnik): termine deixando UMA pergunta concreta NOVA aberta e diga que a resposta esta no proximo video; a inscricao e o jeito de nao perder.\n"
-                  "- AVERSAO A PERDA + URGENCIA HONESTA: quem nao se inscreve nao e avisado.\n"
-                  "- IDENTIDADE E PERTENCIMENTO: convide a entrar para quem acompanha essa serie; use 'voce' e o tema do video.\n"
-                  "- FRICCAO ZERO: um unico toque (ou o QR code na TV); diga que e gratuito e leva 1 segundo.\n"
-                  "- PROVA SOCIAL SO SE VERDADEIRA: nunca invente numeros; pode usar 'quem ja acompanha' sem cifra."),
-    }
-
     def sub_instr(n_):
         ts_ = sub_map.get(n_) or []
-        if not ts_:
-            return ""
-        if len(ts_) > 1:                               # 27/nov: mais de uma CTA neste capitulo, em pontos diferentes
-            onde = ["no primeiro terco", "no meio", "no ultimo terco", "perto do fim"]
-            partes = [f"CTA {j_ + 1} de {len(ts_)} ({onde[min(j_, 3)] if t_ != 'final' else 'no fecho'}):\n" + _sub_uma(t_, n_ == len(chs)) for j_, t_ in enumerate(ts_)]
-            return (f"ESTE CAPITULO LEVA {len(ts_)} CTAs DE INSCRICAO, separadas por pelo menos 250 palavras de historia, "
-                    "cada uma diferente da outra:\n\n" + "\n\n".join(partes))
-        return _sub_uma(ts_[0], n_ == len(chs))
+        if ts_:
+            return _sub_uma(ts_[0], n_ == len(chs))
+        return "" if (venda or n_ == len(chs)) else "Neste capitulo NAO peca inscricao, comentario nem cite QR code.\n"
 
     def _sub_uma(t_, ultimo):
         sb = plan.get("subscribe") or {}
-        prom, tease, why = str(sb.get("promise") or ""), str(sb.get("teaser") or ""), str(sb.get("why_now") or "")
-        nivel = {"media": "primeira CTA de inscricao: logo DEPOIS de um payoff ou virada deste capitulo, 40-70 palavras",
-                 "forte": "segunda CTA de inscricao, mais forte: depois da maior surpresa do capitulo, 60-90 palavras; NAO repita a formula da anterior",
-                 "final": "CTA FINAL de inscricao, a mais forte do video: no fecho, depois do payoff emocional, 80-130 palavras, abrindo o proximo video"}[t_]
-        qr = ("Diga tambem, em uma frase natural, que quem esta vendo na TV pode apontar a camera do celular para o QR code na tela para se inscrever sem digitar nada. "
-              if qr_on else "")
-        meio = ("O VIDEO CONTINUA depois desta CTA: nao se despeca, nao anuncie para o proximo video nada que ainda vem neste, e o gancho final leva ao proximo item DESTE video.\n"
-                if t_ != "final" and not ultimo else "")
-        return meio + f"""CTA DE INSCRICAO NESTE CAPITULO ({nivel}).
-PROMESSA DE SERIE (use, com suas palavras): {prom}
-GANCHO DO PROXIMO VIDEO: {tease}
-POR QUE AGORA: {why}
-GATILHOS PSICOLOGICOS (a CTA PRECISA acionar os gatilhos abaixo; sem gatilho ninguem se inscreve):
-{GATILHOS[t_]}
-COMO ESCREVER (no idioma e tom do canal, na VOZ do narrador, dentro da historia, nunca como propaganda):
-1) Ponte: comece pelo detalhe EXATO que acabou de ser revelado e por que ele importa para quem ouve.
-2) Promessa concreta: diga O QUE a pessoa vai ganhar ao se inscrever (a promessa de serie e o gancho do proximo video), em termos especificos deste tema; nada de "mais conteudo".
-3) Razao para agir AGORA: a pergunta nova so se fecha no proximo video / so quem se inscreve e avisado / o canal e pequeno e cresce por quem decide agora. Verdadeiro, sem inventar numeros.
-4) Comando direto e simples, com a palavra "inscrever-se" (subscribe) no idioma do canal, uma vez, sem implorar e sem "curte e compartilha". {qr}
-5) Termine com uma frase curta que devolva o espectador para a historia (nao deixe a CTA fechar o capitulo morta).
-PROIBIDO: falar em "titulo", "manchete" ou "headline" (nem do proximo video) ou dizer que algo "nao e o que parece"; CTA generica ("se gostou, se inscreva"), pedir desculpa, repetir a mesma frase em duas CTAs, prometer o que o canal nao entrega, afirmar numero de inscritos."""
+        prom, tease = str(sb.get("promise") or ""), str(sb.get("teaser") or "")
+        daqui = _chaves_fato({"claim": "x " + " ".join(f.get("claim", "") for f in facts) + " " + " ".join(it["nome"] for it in itens)})[1]
+        if _chaves_fato({"claim": "x " + tease})[1] & daqui:      # o "proximo video" citava algo deste
+            tease = ""
+        qr = ("Se couber, diga em uma frase que quem ve na TV pode apontar a camera para o QR code na tela. " if qr_on and t_ == "final" else "")
+        if t_ == "final" or ultimo:
+            onde = "No FECHO, depois do conteudo."
+            mat = f"Material (opcional): promessa da serie: {prom}" + (f" | proximo video: {tease}" if tease else "")
+        else:
+            onde = ("Dentro deste capitulo, em NO MAXIMO 2 frases, logo depois de uma descoberta. O video CONTINUA: nao se despeca, nao fale de proximo video "
+                    "e siga com conteudo NOVO.")
+            mat = f"Material (opcional): promessa da serie: {prom}"
+        return f"""PEDIDO DE INSCRICAO NESTE CAPITULO (um so). {onde}
+{mat}
+Peça a inscricao uma vez, sem implorar. NAO cite pessoa, familia, empresa, lugar ou numero deste video como assunto de outro video, e nao resuma o que acabou de ser dito. {qr}
+PROIBIDO: falar em "titulo", "manchete" ou "headline"; inventar numero de inscritos ou assunto de proximo video."""
 
     def itens_instr(c):
         its = [v for v in (c.get("items") or []) if isinstance(v, int) and 1 <= v <= len(itens)]
@@ -4863,15 +4955,10 @@ PROIBIDO: falar em "titulo", "manchete" ou "headline" (nem do proximo video) ou 
                 "nao trate como item da lista nenhum outro lugar/coisa.")
 
     def recap_instr(c):
-        if not itens or len(itens) < 4 or c is not chs[-1]:
+        if c is not chs[-1]:
             return ""
-        linhas = []
-        for k, it in enumerate(itens):
-            fs = [f for f in facts if f.get("item") == k]
-            fk = next((f for f in fs if re.search(r"\d", f.get("claim", "")) and str(f.get("confidence")) in ("alta", "media")), fs[0] if fs else None)
-            linhas.append(f"- {it['nome']}: " + (re.sub(r"^\[[^\]]*\]\s*", "", fk["claim"])[:160] if fk else ""))
-        return ("SE ESTE CAPITULO FAZ UM RESUMO/RECAPITULACAO DOS ITENS: cite TODOS os " + str(len(itens)) + " itens, UMA vez cada, na ordem, com UMA frase curta e o dado-chave abaixo (ou nada de numero); nao esqueca nenhum, nao repita nenhum:\n"
-                + "\n".join(linhas))
+        return ("NO FECHO: acrescente um sentido novo ao que foi visto (relacao, contraste, consequencia). Nao liste de novo os itens, "
+                "nem repita fichas de numeros. Um unico fecho: depois dele so vem o pedido de inscricao/venda, curto.")
 
     def orig_block(idx):
         if not orig_chunks:
@@ -4889,54 +4976,41 @@ PROIBIDO: falar em "titulo", "manchete" ou "headline" (nem do proximo video) ou 
         next_c = chs[idx + 1] if idx < len(chs) - 1 else None
         first, last = idx == 0, idx == len(chs) - 1
         v2c = ""
-        if enxuto:
-            v2c = "\n".join(f"{lab}: {c.get(k)}" for k, lab in (("entrega", "Entrega (valor concreto deste capitulo)"), ("momento", "Momento"),
-                              ("revela", "Revela aqui (exclusivo deste capitulo)"), ("nao_repetir", "NAO repetir (ja contado antes)"),
-                              ("reservado", "Reservado para depois (nao antecipe)"), ("transicao", "Funcao da transicao para o proximo"))
-                             if str(c.get(k) or "").strip())
-            fecha = [str(l.get("pergunta")) for l in (plan.get("mapa_loops") or []) if isinstance(l, dict) and str(l.get("fecha")) == str(c["n"])]
-            abre = [str(l.get("pergunta")) for l in (plan.get("mapa_loops") or []) if isinstance(l, dict) and str(l.get("abre")) == str(c["n"])]
-            if abre:
-                v2c += "\nPergunta(s) que este capitulo ABRE: " + " | ".join(abre)
-            if fecha:
-                v2c += "\nPergunta(s) que este capitulo FECHA (responda de verdade): " + " | ".join(fecha)
-        alheias = [str(x) for o in chs if o is not c for x in (o.get("ideias_proprias") if isinstance(o.get("ideias_proprias"), list) else [])]
-        if str(c.get("formato") or "").strip():
-            v2c += f"\nFORMATO DESTE CAPITULO (nao use o molde dos outros): {c['formato']}"
-        if alheias:
-            v2c += "\nDITO EM OUTROS CAPITULOS (PROIBIDO repetir, nem com outras palavras): " + " | ".join(alheias)[:2500]
-        return f"""{ctx_cap}
+        ctx_i = ctx_cap.replace(cbloco, contrato_bloco(contrato, donos, c["n"])) if cbloco else ctx_cap
+        if str(c.get("reservado") or "").strip():
+            v2c += f"\nFica para depois (nao antecipe): {c['reservado']}"
+        ja = "\n\n".join(results[k] for k in range(idx) if results.get(k))
+        ja = ("JA NARRADO ATE AQUI (o espectador ACABOU de ouvir; continue daqui):\n\"\"\"\n" + ja + "\n\"\"\"\n" + NAO_REPITA) if ja else ""
+        if extra_fix:                                   # reescrita: ve tambem o que vem DEPOIS, para nao repetir
+            dep = "\n\n".join(results[k] for k in range(idx + 1, len(chs)) if results.get(k))
+            if dep:
+                ja += "\nOS CAPITULOS SEGUINTES JA DIZEM ISTO (nao antecipe nem repita):\n\"\"\"\n" + dep + "\n\"\"\"\n"
+        return f"""{ctx_i}
 {facts_block(c)}
 TITULO: {title}
-PLANO GERAL: {plan_compact}
+{('ABERTURA DO VIDEO (primeiros 30 s): ' + str((plan.get('hook') or {}).get('idea', ''))) if first else ''}
 ROTEIRO COMPLETO (resumo dos capitulos):
-{outline}
+{outline_de(idx)}
 
 VOCE ESCREVE SOMENTE O CAPITULO {c['n']} de {len(chs)}: "{c.get('title','')}"
-Funcao: {c.get('job','')}
-Batidas (em ordem): {json.dumps(c.get('beats',[]), ensure_ascii=False)}
-Pergunta em aberto: {c.get('open_loop','')}
-Payoff: {c.get('payoff','')}
-{('Termina com gancho: ' + str(c['rehook_end'])) if c.get('rehook_end') else ''}
-Abertura/ponte: {c.get('opens_with','')}
+Batidas (em ordem): {json.dumps(beats_sem_secoes(c.get('beats'), first and (plan.get('hook') or {}).get('idea'), c.get('rehook_end') and not last), ensure_ascii=False)}
+{('Passagem para o proximo (uma frase, uma vez): ' + str(c['rehook_end'])) if c.get('rehook_end') and not last else ''}
 {v2c}
 {orig_block(idx)}
-{('Capitulo anterior termina com: ' + prev_c.get('rehook_end','')) if prev_c else ''}
-{('Proximo capitulo abre com: ' + next_c.get('opens_with','')) if next_c else ''}
-{'ESTE E O CAPITULO DE ABERTURA: aplique a regra de HOOK com maxima forca; nada de saudacao.' if first else 'Continue direto da ponte, sem recapitular nem cumprimentar.'}
-{('ESTE E O ULTIMO CAPITULO: fecho do conteudo (resumo curto so se a historia pedir), a venda principal e so entao a despedida.' if venda else 'ESTE E O ULTIMO CAPITULO: entregue o payoff final, uma conclusao com peso emocional e o CTA conforme as regras do canal. Nao resuma o video.') if last else ('Nao conclua o video; termine no gancho indicado.' if c.get('rehook_end') else 'Nao conclua o video; passe ao proximo assunto com naturalidade.')}
+{'ESTE E O CAPITULO DE ABERTURA: comece pela ABERTURA acima, dita uma unica vez e sem saudacao; depois entre direto no primeiro assunto.' if first else 'Continue direto, sem recapitular nem cumprimentar.'}
+{('ESTE E O ULTIMO CAPITULO: um unico fecho do conteudo, depois a venda principal e so entao a despedida.' if venda else 'ESTE E O ULTIMO CAPITULO: um unico fecho, com um sentido novo sobre o que foi visto (relacao ou contraste; nunca uma causa ou consequencia que a ficha nao diga), sem relistar itens nem numeros.') if last else 'Nao conclua o video.'}
 {cta_instr(c['n'])}
 {sub_instr(c['n'])}
 {itens_instr(c)}
-{recap_instr(c)}
 {'' if fid else ganchos_instr(c)}
 {PRECISAO}
+{ja}
 {extra_fix}
-TAMANHO: {c.get('words', per)} palavras (±15%). DENSIDADE DE INFORMAÇÃO > CONTAGEM DE PALAVRAS.
-PROIBIDO: repetir informações já ditas, recapitular o óbvio, encher linguiça para atingir contagem.
-Cada frase deve avançar a narrativa ou trazer fato novo. Não recapitule itens anteriores. Nunca escreva rótulos ("Rehook", "Teste:", "Nota:", "Confissão"). Se a ficha acabar antes do tamanho, TERMINE: menor é melhor que repetido. Escreva apenas a narracao."""
+TAMANHO: ate {c.get('words', per)} palavras (teto, nao meta).
+Nunca escreva rótulos ("Rehook", "Teste:", "Nota:", "Confissão"). Se a ficha acabar antes do tamanho, TERMINE: menor é melhor que repetido. Escreva apenas a narracao."""
 
     use_qa = job.get("qa", True)
+    results = {}                                        # capitulos ja escritos (o seguinte le os anteriores)
 
     def cycle(i):
         """Escreve -> revisa -> corrige (so se grave) tudo no mesmo trabalhador: sem esperar os outros capitulos."""
@@ -4948,11 +5022,8 @@ Cada frase deve avançar a narrativa ou trazer fato novo. Não recapitule itens 
         issues = local_issues(t, p.get("banned"))
         tw = int(c.get("words", per))
         wc = len(t.split())
-        if wc < (0.6 if v2 else 0.75) * tw:
-            issues.append(f"curto demais: {wc} palavras, alvo {tw}; expanda SO com fatos/cenas novos da ficha; se a ficha nao tem mais, deixe curto (nunca encha)" if v2
-                          else f"curto demais: {wc} palavras, alvo {tw} (±15%); expanda com NOVOS fatos/cenas, não repetição")
-        elif wc > 1.2 * tw:
-            issues.append(f"longo demais: {wc} palavras, alvo {tw} (±15%); corte redundâncias e foque na densidade informativa")
+        if wc > 1.2 * tw:
+            issues.append(f"longo demais: {wc} palavras, teto {tw}; corte redundâncias e foque na densidade informativa")
         # Verifica redundância simples (frases repetidas)
         sentences = [s.strip() for s in re.split(r"[.!?]+", t) if len(s.strip()) > 20]
         if len(sentences) > 3:
@@ -4986,13 +5057,7 @@ Para CADA afirmação factual no texto (números, datas, nomes, cifras, responsa
 5. Alegações sensíveis (crime, tortura, responsabilidade, morte, deportação) exigem status CONFIRMADO/BEM_FUNDAMENTADO com URL + excerto verificado.
 6. RASTREABILIDADE INTERNA vs ATRIBUIÇÃO NARRATIVA: cada afirmação factual deve ter correspondência com evidência na pesquisa (rastreabilidade interna), mas a atribuição narrativa ('segundo X', 'documento Y mostra') é OPCIONAL e a critério do ritmo narrativo — NÃO cite a publicação em toda frase.
 
-=== ANTI-REDUNDÂNCIA (OBRIGATÓRIO) ===
-- PROBLEMA ALTA se: repete a mesma informação 2+ vezes no mesmo capítulo
-- PROBLEMA ALTA se: recapitula o que já foi dito no capítulo anterior sem necessidade narrativa
-- PROBLEMA ALTA se: usa frases de enchimento ("é importante notar que", "vale ressaltar que", "como vimos anteriormente") para encher linguiça
-- PROBLEMA ALTA se: repete o mesmo fato com palavras diferentes só para atingir contagem de palavras
-- EXIGIDO: cada frase deve trazer NOVA informação, avançar a narrativa ou aprofundar o fato anterior
-- DENSIDADE > CONTAGEM: preferir 800 palavras densas a 1200 com repetição
+PROBLEMA ALTA tambem para redundancia escancarada. {CRITERIO_RETOMADA}
 
 Capitulo {c['n']}/{len(chs)} — funcao: {c.get('job','')}; gancho final previsto: {c.get('rehook_end','')}
 {('GUIA CULTURAL (para julgar se soa nativo):' + chr(10) + str(p.get('culture_guide') or '')[:3000]) if (v2 and p.get('culture_guide')) else ''}
@@ -5044,24 +5109,18 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
 
     # 2) CAPITULOS + REVISAO em paralelo (pipeline por capitulo) e descricao junto
     stage("escrita e revisao" if use_qa else "escrita")
-    results = {}
-    with ThreadPoolExecutor(max_workers=len(chs) + 1) as ex:
-        fd = ex.submit(desc)
-        futs = {ex.submit(cycle, i): i for i in range(len(chs))}
-        for f in as_completed(futs):
+    with ThreadPoolExecutor(max_workers=1) as ex:
+        fd = ex.submit(desc)                            # so a descricao em paralelo; capitulos um apos o outro
+        for i in range(len(chs)):
             try:
-                i, t = f.result()
-                results[i] = t
-            except Exception as e:
-                log(f"capitulo {futs[f]+1} falhou: {str(e)[:120]}")
+                results[i] = cycle(i)[1]
+            except Exception as e:                      # noqa: BLE001
+                log(f"capitulo {i+1} falhou ({str(e)[:100]}), tentando de novo")
+                results[i] = call("draft", CRAFT, chapter_prompt(chs[i], i), cfg, "draft", log)
         try:
             description = fd.result()
         except Exception as e:
             description = f"(falha ao gerar descricao: {e})"
-    for i in range(len(chs)):
-        if i not in results:
-            log(f"capitulo {i+1} falhou, tentando de novo")
-            results[i] = call("draft", CRAFT, chapter_prompt(chs[i], i), cfg, "draft", log)
 
     faltou_item = []
     if itens:                                          # conferencia final: o roteiro entrega o que o titulo promete?
@@ -5077,7 +5136,7 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                        "um item por vez, sem juntar dois, mantendo o que ja funcionava e a mesma estrutura do plano.")
                 try:
                     novo = call("draft", CRAFT, chapter_prompt(chs[i_c], i_c, fx_), cfg, "draft", log)
-                    if novo and len(novo.split()) > 0.5 * int(chs[i_c].get("words", per)):
+                    if novo and len(novo.split()) > 0.5 * len(results[i_c].split()):
                         results[i_c] = novo
                 except Exception as e:             # noqa: BLE001
                     log(f"reescrita falhou ({str(e)[:80]})")
@@ -5197,19 +5256,6 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                 log("conferência de dados: tudo rastreável na ficha")
         except Exception as e:                        # noqa: BLE001 - nunca derruba o roteiro
             log(f"conferência de dados falhou ({type(e).__name__}: {str(e)[:100]}) — segue sem ela")
-    if itens and len(itens) >= 4 and chs:              # o resumo final tem de citar todos os itens
-        ult = len(chs) - 1
-        fal = [it["nome"] for it in itens if not any(_tem_talo(t, _norm_nome(results.get(ult, ""))) for t in _talos(it))]
-        if fal and len(fal) < len(itens) and re.search(r"(повернім|recap|resumo|volt|retour|zurück|volvamos|let.s look back)", results.get(ult, ""), re.I):
-            log(f"resumo final sem {len(fal)} item(ns): {', '.join(fal)} — reescrevendo o fecho")
-            fx_ = ("O RESUMO FINAL esqueceu estes itens: " + ", ".join(fal) + ". Reescreva o capitulo inteiro citando TODOS os itens do resumo, uma vez cada, na ordem.")
-            try:
-                novo = call("draft", CRAFT, chapter_prompt(chs[ult], ult, fx_), cfg, "draft", log)
-                if novo and not [it for it in itens if not any(_tem_talo(t, _norm_nome(novo)) for t in _talos(it))]:
-                    results[ult] = novo
-            except Exception as e:                    # noqa: BLE001
-                log(f"reescrita do fecho falhou ({str(e)[:80]})")
-
     if venda:                                          # tamanho das insercoes: reescreve SO o trecho fora do limite
         for i in sorted(results):
             m_ = re.search(r"⟦CTA⟧(.*?)⟦/CTA⟧", results[i], re.S)
@@ -5241,9 +5287,20 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                 results[i] = "".join(x for k, x in enumerate(frases) if k not in fora and k - 1 not in fora)
                 log(f"capítulo {i + 1}: tirei {len(fora)} frase(s) de inscrição a mais")
 
-    if os.environ.get("DG_ROT_ENXUGA", "1") != "0" and len(chs) > 1:
-        stage("cortando repetições")
-        enxuga(results, chs, sub_map, cfg, p.get("language") or "", log, itens)
+    antes_rev = {i: results[i] for i in range(len(chs))}
+    if os.environ.get("DG_ROT_ENXUGA", "1") != "0" and chs:
+        stage("revisão de repetições")
+        import revisao_repeticao as RR
+        rep = RR.revisa(sys.modules[__name__], results, chs, sub_map, cfg, p.get("language") or "", log, itens, facts)
+        stage("validação final")
+        venda_facts = facts + ([{"id": "OFERTA", "item": -1, "claim": " ".join(str(x) for x in venda.values())}] if venda and facts else [])
+        rep["validacao"] = valida_final(antes_rev, results, chs, itens, venda_facts, contrato, sub_map, venda, rep)
+        for x in rep["validacao"]["avisos"]:
+            log("atenção (validação final): " + x)
+        if rep["validacao"]["bloqueios"]:
+            rep["aprovado"] = False
+            rep["motivo"] = "; ".join(x for x in [rep.get("motivo")] + rep["validacao"]["bloqueios"] if x)
+        log("roteiro APROVADO na revisão e validação final" if rep["aprovado"] else "⚠ roteiro NÃO aprovado: " + rep["motivo"])
 
     # 3) MONTAGEM
     stage("montagem")
@@ -5259,6 +5316,8 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
     out = os.path.join(DIRS["output"], time.strftime("%Y%m%d-%H%M%S") + "-" + slug(title))
     os.makedirs(out, exist_ok=True)
     open(os.path.join(out, "roteiro.txt"), "w", encoding="utf-8").write(script)
+    with open(os.path.join(out, "roteiro_antes_revisao.txt"), "w", encoding="utf-8") as f:
+        f.write("\n\n".join(re.sub(r"\s*⟦/?CTA⟧\s*", " ", antes_rev[i]).strip() for i in range(len(chs))))
     if _grava_sanitizacao(out, script, log) is not None:
         script = open(os.path.join(out, "roteiro.txt"), encoding="utf-8").read()
     open(os.path.join(out, "descricao.md"), "w", encoding="utf-8").write(_so_texto(description))
@@ -5292,6 +5351,11 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
         if not duro:
             log("conferência da promessa: restaram só apontamentos da IA (sem desmentido explícito) — segue, veja contrato.json")
         promessa_ruim = duro
+    if rep:
+        json.dump(rep, open(os.path.join(out, "repeticoes.json"), "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+        if not rep.get("aprovado"):
+            open(os.path.join(out, "ATENCAO.txt"), "w", encoding="utf-8").write("ROTEIRO NAO ENVIADO: " + rep.get("motivo", "") + "\n")
+            raise RoteiroParado(f"ROTEIRO SEGURADO: {rep.get('motivo')}. Rascunho salvo em {os.path.basename(out)} (não foi enviado). Gere de novo quando a IA voltar.")
     if regua_ruim:
         open(os.path.join(out, "ATENCAO.txt"), "w", encoding="utf-8").write("ROTEIRO NAO ENVIADO: ficou abaixo da referencia.\n" + regua_ruim + "\n")
         raise RoteiroParado(f"ROTEIRO PARADO: ficou abaixo da referência ({regua_ruim}). Rascunho salvo em {os.path.basename(out)} (não foi enviado).")
