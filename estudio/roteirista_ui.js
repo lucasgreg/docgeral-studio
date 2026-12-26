@@ -132,7 +132,7 @@ function prontoHtml(h){
   return `<div class="rt-job rt-pronto" data-dir="${h.dir}"><input type="checkbox" class="rt_hist_sel" data-dir="${h.dir}"><div class="t">${h.num?`<span class="rt-num">${String(h.num).padStart(2,"0")}</span> `:""}${h.adaptado_de&&h.lang_iso?`<span class="rt-lang" title="${esc(h.idioma||"")}">${esc(h.lang_iso.toUpperCase())}</span> `:""}<b>${esc(h.title)}</b>
    <div class="rt-sub">${c&&R.view!=="canal"?esc(c.name)+" · ":""}${h.words.toLocaleString("pt-BR")} palavras · ${new Date(h.created*1000).toLocaleDateString("pt-BR")}${h.venda?" · com venda":""}${d&&!d.verificado?' · <span style="color:var(--gold2)">⚠ dados sem 2ª fonte</span>':""}</div>
    ${p.ok===false&&p.erro?`<div class="rt-err">produção recusou: ${esc(p.erro)}</div>`:""}</div>
-   <div class="bts">${prod}<button class="bt pq" data-rt="ver" data-dir="${h.dir}" data-f="roteiro.txt">Ver</button><a class="bt pq" href="/rot/arq/${h.dir}/roteiro.txt?baixar=1" download title="Baixar o texto">⬇</a>${h.adaptado_de?"":`<button class="bt pq" data-rt="adaptar-abre" data-dir="${h.dir}" title="Adaptar para outros idiomas">🌍</button>`}<button class="bt pq" data-rt="editar-titulo" data-dir="${h.dir}" title="Editar título">✏️</button><button class="bt pq" data-rt="info" data-dir="${h.dir}" title="Detalhes: etapas, IAs, dados e downloads">ⓘ</button><button class="bt pq" data-rt="apagar" data-dir="${h.dir}" title="Apagar">🗑</button></div></div>`;
+   <div class="bts">${prod}<button class="bt pq" data-rt="ver" data-dir="${h.dir}" data-f="roteiro.txt">Ver</button><a class="bt pq" href="/rot/arq/${h.dir}/roteiro.txt?baixar=1${h.nq?"&n="+h.nq:""}" download title="Baixar o texto">⬇</a>${h.adaptado_de?"":`<button class="bt pq" data-rt="adaptar-abre" data-dir="${h.dir}" title="Adaptar para outros idiomas">🌍</button>`}<button class="bt pq" data-rt="editar-titulo" data-dir="${h.dir}" title="Editar título">✏️</button><button class="bt pq" data-rt="info" data-dir="${h.dir}" title="Detalhes: etapas, IAs, dados e downloads">ⓘ</button><button class="bt pq" data-rt="apagar" data-dir="${h.dir}" title="Apagar">🗑</button></div></div>`;
 }
 function histHtml(lista){
   const dirs=new Set(lista.map(h=>h.dir)),filhos={};
@@ -145,8 +145,11 @@ function histHtml(lista){
 function prontosHtml(lista){
   const hoje=new Date().toDateString(),dia=lista.filter(h=>new Date(h.created*1000).toDateString()===hoje),aba=R.dia||"hoje";
   const bt=(k,t,n)=>`<button class="${aba===k?"ativo":""}" data-rt="dia" data-dia="${k}">${t} (${n})</button>`;
+  /* 26/dez: no "do dia" a contagem comeca em 01 (por canal) e os novos ficam em cima, como em "Todos"; adaptacao leva o numero do pai */
+  const conta={},nd={};[...dia].sort((x,y)=>(x.created||0)-(y.created||0)).forEach(h=>{if(!(h.adaptado_de&&nd[h.adaptado_de]))nd[h.dir]=conta[h.profile]=(conta[h.profile]||0)+1});
+  const doDia=dia.map(h=>{const n=nd[h.dir]||nd[h.adaptado_de];return {...h,num:n,nq:n}});
   return `<div class="rt-tabs rt-dias">${bt("hoje","Roteiros do dia",dia.length)}${bt("todos","Todos",lista.length)}</div>`+
-    (histHtml([...(aba==="hoje"?dia:lista)].sort((x,y)=>aba==="hoje"?(x.num||0)-(y.num||0):(y.created||0)-(x.created||0)))||`<span class="rt-sub">${aba==="hoje"?"Nenhum roteiro gerado hoje ainda. Os anteriores estão na aba Todos.":"Nenhum roteiro gerado ainda."}</span>`);
+    (histHtml([...(aba==="hoje"?doDia:lista)].sort((x,y)=>(y.created||0)-(x.created||0)))||`<span class="rt-sub">${aba==="hoje"?"Nenhum roteiro gerado hoje ainda. Os anteriores estão na aba Todos.":"Nenhum roteiro gerado ainda."}</span>`);
 }
 /* popup simples (organização): fecha no X, fora do quadro ou Esc */
 function popup(titulo,corpo){
@@ -711,7 +714,7 @@ document.addEventListener("click",async ev=>{
     const sel=[...$$(".rt_hist_sel:checked")].map(x=>x.dataset.dir);
     if(!sel.length)return toast("Nenhum roteiro selecionado.");
     toast(`Baixando ${sel.length} roteiro${sel.length>1?"s":""}… Se o navegador perguntar, permita baixar vários arquivos.`);
-    for(const dir of sel){const l=document.createElement("a");l.href=`/rot/arq/${dir}/roteiro.txt?baixar=1`;l.download="";document.body.appendChild(l);l.click();l.remove();await new Promise(r=>setTimeout(r,600))}
+    for(const dir of sel){const l=document.createElement("a");l.href=($(`.rt-pronto[data-dir="${dir}"] a[download]`)||{}).href||`/rot/arq/${dir}/roteiro.txt?baixar=1`;l.download="";document.body.appendChild(l);l.click();l.remove();await new Promise(r=>setTimeout(r,600))}
     return;
   }
   if(a==="apagar-selecionados"){

@@ -1157,7 +1157,7 @@ def _zip_lote(lote):
     return buf.getvalue(), "application/zip", {"Content-Disposition": "attachment; filename*=UTF-8''roteiros%20em%20ordem.zip"}
 
 
-def arquivo(partes, baixar):
+def arquivo(partes, baixar, num=None):
     """/rot/arq/<pasta>/<arquivo> e /rot/zip/<pasta> -> (corpo, tipo, cabecalhos) ou None."""
     if partes[0] == "zip" and len(partes) > 1 and partes[1].startswith("lote_"):
         return _zip_lote(partes[1][5:])
@@ -1168,8 +1168,8 @@ def arquivo(partes, baixar):
     base = _nome_arquivo(meta.get("title", "roteiro"))
     if meta.get("adaptado_de") and meta.get("idioma"):      # adaptacao: o codigo do idioma na frente do nome do arquivo
         base = f"{(iso_idioma(meta['idioma']) or 'xx').upper()} - {base}"
-    if meta.get("num"):                       # so no NOME DO ARQUIVO baixado; o titulo e o texto seguem sem numero
-        base = f"{int(meta['num']):02d} - {base}"
+    if num or meta.get("num"):                # so no NOME DO ARQUIVO baixado (o mesmo numero que a lista mostra)
+        base = f"{int(num or meta['num']):02d} - {base}"
     if partes[0] == "zip":
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

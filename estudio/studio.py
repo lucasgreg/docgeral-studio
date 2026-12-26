@@ -1597,7 +1597,8 @@ class H(BaseHTTPRequestHandler):
             return self._manda(200, f.read_bytes(), "application/javascript; charset=utf-8" if u.path.endswith(".js") else "text/css; charset=utf-8")
         m = re.match(r"^/rot/(arq|zip)/([A-Za-z0-9._-]+)(?:/([A-Za-z0-9._-]+))?$", u.path)
         if m:                                          # Roteiros: ver / baixar o .txt, a descricao, a pesquisa ou tudo em .zip
-            r = roteirista.arquivo([m.group(1), m.group(2), m.group(3) or "roteiro.txt"], "baixar=1" in u.query)
+            r = roteirista.arquivo([m.group(1), m.group(2), m.group(3) or "roteiro.txt"], "baixar=1" in u.query,
+                                   (re.search(r"(?:^|&)n=(\d+)", u.query) or [None, None])[1])
             if not r:
                 return self._manda(404, {"erro": "não achei"})
             return self._manda(200, r[0], r[1], r[2])

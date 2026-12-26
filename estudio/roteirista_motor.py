@@ -732,11 +732,9 @@ def venda_ok(v):
 # 22/dez: logica da venda ditada pelo dono.
 COPY_DOR = """LOGICA DA VENDA (obrigatoria, no idioma do canal, falando direto com "voce"):
 1) A copy parte da dor, necessidade ou desejo do PUBLICO da oferta, nao do assunto do video. Escolha UMA necessidade que o roteiro ja despertou naturalmente e que tenha conexao com os beneficios reais da oferta.
-2) Faca a ponte dessa necessidade ate o mecanismo ou beneficio central da oferta PELA FALTA DE UM PLANO SIMPLES, nunca pelo problema especifico do video. NUNCA diga nem sugira que o metodo resolve suor, cheiro, doenca ou qualquer outro problema do video, e nao atribua ao produto capacidade que ele nao tem.
+2) Faca a ponte dessa necessidade ate o mecanismo ou beneficio central da oferta PELA FALTA DE UM PLANO SIMPLES, nunca pelo problema nem pelo tema do video. NUNCA diga nem sugira que o metodo resolve suor, cheiro, doenca ou qualquer outro problema do video, e nao atribua ao produto capacidade que ele nao tem.
 3) Cite SO beneficios escritos nos campos da oferta. Nao invente conteudo, resultado, depoimento, escassez ou urgencia.
-4) No maximo 2 insercoes no video (meio e principal). A ficha do produto (paginas, formato, garantia) aparece UMA unica vez, na principal.
-5) So 1 pedido de inscricao no video inteiro, longe da venda.
-6) Dor, cena e frases novas neste roteiro: nada de modelo repetido."""
+4) Dor, cena e frases novas neste roteiro: nada de modelo repetido."""
 
 
 def venda_block(v):
@@ -3715,21 +3713,15 @@ CURIOSIDADE_RX = re.compile(
     r"n[aã]o (?:sabe|conhece|faz|usa)|erra|no (?:sabe|conoce|usa)|ne (?:sai|conna|save)|wiss|kenn|non (?:sa|conosc)|"
     r"nie (?:wie|zna)|не (?:зна|вед)|nepozn|nevedia|nevie|chyb|špatně|mistake|wrong)", re.I | re.S)
 
-CLICKBAIT = """O CANAL E DARK E O TITULO E CLICKBAIT DE PROPOSITO: ele usa gatilhos (numero redondo, "zero", "sem", "nunca", "segredo", preco chamativo) para trazer o clique.
-Isso e do jogo e NAO e mentira a ser corrigida. A promessa vale pelo ESPIRITO, nao pela letra: "No Tap Water" = mostrar a vida sem agua na torneira
-(horario marcado, baldes, tanques, fila), mesmo que algumas casas tenham agua encanada; "Zero" = a escassez em seu ponto mais forte; "2k pessoas" = a cidade
-de ~2.800; "casas de R300k" = moradia na faixa de R300-400 mil. O roteiro entrega a REALIDADE no rumo da promessa, com a intensidade dela: a excecao que
-enfraquece o gancho nao e destacada nem usada para "equilibrar". Sem views nao ha canal: nunca esfrie o gancho. (Fatos continuam reais: nada de inventar.)"""
+CLICKBAIT = """O CANAL E DARK E O TITULO E CLICKBAIT DE PROPOSITO (numero redondo, "zero", "nunca", "segredo", preco chamativo): nao e mentira a corrigir.
+A promessa vale pelo ESPIRITO, nao pela letra: entregue a realidade no rumo dela, com a mesma intensidade, sem destacar a excecao que enfraquece o gancho.
+(Fatos continuam reais: nada de inventar.)"""
 
 CONTRATO_BASE = CLICKBAIT + """
-NUNCA cite a promessa entre aspas para relativiza-la (ex.: "so 'he never spends big' isn't quite the story"). Um fato que parece contrariar o titulo
-(comprou uma casa num video sobre nao gastar) entra como PROVA a favor, com a conta que sustenta a promessa (a casa custa mais que o salario de um ano).
 
-CONTRATO DO TITULO:
-O TITULO e a promessa feita ao espectador; o video cumpre cada promessa com dados reais, por inteiro, no capitulo certo (a abertura so a anuncia).
-O narrador nunca audita o proprio titulo: nada de dizer ou insinuar, com quaisquer palavras, que ele ou um numero dele esta errado, exagerado ou nao confirmado.
-Um dado mais preciso entra como REVELACAO que aprofunda a promessa, nunca como correcao; ressalva da fonte que so a enfraquece fica de fora."""
-
+CONTRATO DO TITULO: cumpra cada promessa com dados reais, no capitulo certo (a abertura so a anuncia). O narrador nunca audita o titulo: nao diga nem insinue,
+com quaisquer palavras ou citando-o entre aspas, que ele ou um numero dele esta errado, exagerado ou nao confirmado. Um dado mais preciso, ou que parece
+contrariar o titulo, entra como REVELACAO a favor dele; ressalva que so o enfraquece fica de fora."""
 
 BEAT_PEDIDO_RX = re.compile(r"(?i)^\W*(inscri|cta\b|pedido de inscri|subscri|qr\b)")
 FRASE_DE_OUTRO_RX = re.compile(r"(?i)^\W*(teaser|pedido de inscri|inscri[cç]|cta\b|frase[- ](s[ií]ntese|de rebaixamento|final|de fecho|ponte))")
@@ -3768,8 +3760,16 @@ def donos_das_promessas(contrato, chs, facts_by_id):
     return donos
 
 
+USO_FATOS = (
+    "• CONFIRMADO/BEM_FUNDAMENTADO e NAO_COMPROVADO (tem fonte, sem 2a conferencia): pode afirmar. Cite a fonte UMA vez, na primeira vez que usar; nao repita 'segundo...' a cada frase. "
+    "NAO_COMPROVADO que acusa alguem, fala de crime ou morte, ou promete cura: sempre atribuido.\n"
+    "• FONTE_NAO_VERIFICADA: use 'segundo...' ou omita.\n"
+    "• CONTROVERSO: diga a divergencia que importa, sem virar fato definitivo.\n"
+    "• CONTRADITO: nao afirme o numero original; use o da 2a fonte (no fim da linha) com atribuicao, ou aproxime.\n")
+
+
 def contrato_bloco(contrato, donos=None, cap=None):
-    linhas = []
+    linhas, ganchos = [], []
     for c in contrato or []:
         v = c.get("veredito")
         dono = (donos or {}).get(c.get("trecho"))
@@ -3777,12 +3777,14 @@ def contrato_bloco(contrato, donos=None, cap=None):
             linhas.append(f"- «{c['trecho']}»: a entrega com o dado e do capitulo {dono}; aqui nao antecipe nem reconte o numero.")
             continue
         if v == "GANCHO":
-            linhas.append(f"- «{c['trecho']}» (promessa narrativa): o video ENTREGA isso pela historia, com os fatos da ficha (ex.: 'segredo' = a causa escondida revelada).")
+            ganchos.append(f"«{c['trecho']}»")
         elif v in ("ENTREGA", "ANCORA"):
             linhas.append(f"- «{c['trecho']}» -> {'CUMPRE' if v == 'ENTREGA' else 'CUMPRE COM ANCORA (dito como revelacao)'}. Dado real: {c.get('dado_real', '')}. "
                           f"Exemplo de como a narracao entrega (use o sentido, nao copie ressalvas): {c.get('frase', '')}")
         elif v == "PENDENTE":
             linhas.append(f"- «{c['trecho']}»: sem dado proprio na pesquisa; cumpra o ESPIRITO com o que a ficha tiver de mais proximo, sem inventar numero e sem desmentir.")
+    if ganchos:
+        linhas.append("- " + ", ".join(ganchos) + " (promessas narrativas): entregue pela historia, com os fatos da ficha.")
     return CONTRATO_BASE + ("\nPROMESSAS DESTE TITULO:\n" + "\n".join(linhas) if linhas else "")
 
 
@@ -4073,7 +4075,7 @@ def capacidade(facts, itens):
         # 25/dez: 39 fatos / 4 familias renderam ~2.200 palavras sem repetir (o calculo antigo dava 4.100)
         fixo, por_fato, ini = (150, 50, 300) if len(itens) <= 5 else (220, 35, 450)
         return ini + sum(min(3500, fixo + por_fato * sum(1 for f in facts if f.get("item") == k)) for k in range(len(itens)))
-    return 600 + 170 * len(facts)
+    return 300 + 90 * len(facts)                # 26/dez: com 31 fatos, pedir 4.100 encheu linguica
 
 
 def aprofunda(itens, info, title, p, facts, cfg, log, falta=0, rodada=0):
@@ -4150,7 +4152,7 @@ CURVA DE RETENCAO DESTE VIDEO (crie do zero, a partir DESTA historia; nao e um m
 - A duracao muda a distribuicao e a profundidade: toda curiosidade tem recompensa, e o espectador nao passa muito tempo sem algo novo.
 - Todo gancho e toda recompensa saem de um fato da ficha.
 ABERTURA: o gancho dos primeiros 30 s e SEMPRE forte (e a parte mais importante do video): concreto, saido de um fato da ficha, entendido sem contexto, puxando para a primeira descoberta. O que muda de um video para outro e o MECANISMO (como ele prende), nunca a forca.
-FINAL: escolha o mecanismo que serve a ESTA historia; dar um novo sentido a tudo o que foi mostrado e so uma das possibilidades, nao o padrao.
+FINAL: escolha o mecanismo que serve a ESTA historia, sem voltar ao assunto nem a frase da abertura.
 Antes de decidir, leia as ABERTURAS E FINAIS ja publicados (se houver) e use mecanismos DIFERENTES deles, principalmente dos 2 mais recentes. Trocar so as palavras nao vale.
 No JSON, inclua "tipo_abertura" e "tipo_final" (o mecanismo escolhido, em poucas palavras, em portugues), e "forma" (1 frase: o desenho desta curva).
 """ + (("FORMAS JA USADAS NESTE CANAL (a deste video tem de ser claramente DIFERENTE na abertura, no desenho e no fecho):\n" + anteriores + "\n") if anteriores else "")
@@ -4239,14 +4241,14 @@ COMO VOCE (DIRETOR CRIATIVO) DEVE USAR O MATERIAL DO CANAL:
 - Extensao: distribua as palavras pela DENSIDADE da ficha e pela importancia narrativa (capitulo com mais fatos e momento forte = mais palavras); a soma nao passa da DURACAO ALVO. Se a pesquisa nao sustenta essa duracao, diga em "aviso_extensao".
 
 ALEM do JSON pedido acima, inclua (o escritor de cada capitulo so vera o capitulo dele + estes campos, nunca a estrutura mestre crua):
-- "direcao": a DIRECAO CRIATIVA para o escritor, curta: voz, registro, humor e ritmo deste video. Sem fatos, sem pedido de inscricao, sem molde igual para todos os capitulos e sem frequencia de recursos ("a cada X segundos"); nao repita o que ja esta nas regras.
+- "direcao": a DIRECAO CRIATIVA para o escritor, curta: voz, registro, humor e ritmo deste video. Sem fatos, sem pedido de inscricao, sem molde igual para todos os capitulos (nada que mande cada um abrir ou fechar do mesmo jeito, como uma dica, um teste ou uma tarefa em todo item) e sem frequencia de recursos ("a cada X segundos"); nao repita o que ja esta nas regras.
 - "aviso_extensao": "" ou o motivo de a pesquisa nao sustentar a duracao.
 E, em CADA capitulo, alem dos campos ja pedidos:
 - "reservado": o que fica para capitulos posteriores (nao antecipar);
 - "words": o teto de palavras deste capitulo pela densidade e importancia (nao todas iguais).
 CADA COISA TEM UM DONO SO (o escritor recebe todos os campos juntos; o que aparece em dois ele escreve duas vezes):
 - abertura: somente em "hook.idea"; passagem entre capitulos: somente em "rehook_end"; pedido de inscricao e teaser: somente em "inscricoes"/"subscribe".
-- "beats": o que ACONTECE no meio do capitulo, uma linha curta por batida, apontando os fatos sem reconta-los. Sem abertura, ponte, pedido de inscricao, resumo, frase-sintese nem contagem de palavras.
+- "beats": o que ACONTECE no meio do capitulo, uma linha curta por batida, apontando os fatos sem reconta-los. Sem abertura, ponte, pedido de inscricao, resumo (nem no fecho: nunca relistar os itens), frase-sintese, batida so de ressalva sobre um dado, nem contagem de palavras.
 - cada fato da ficha pertence a UM capitulo (o que diz a mesma coisa que outro nao conta de novo)."""
 
 
@@ -4408,6 +4410,17 @@ def vendas_anteriores(canal_id, n=4):
         if len(achou) >= n:
             break
     return "\n".join("- " + t.replace("\n", " ") for t in achou[:n])
+
+
+CTA_TORTO_RX = re.compile(r"[⟦⟧\[【]+\s*(/?)\s*CTA\s*[⟦⟧\]】]+")
+
+
+def conserta_cta(t):
+    """Poe os marcadores de venda no formato certo; um marcador sem par e apagado."""
+    t = CTA_TORTO_RX.sub(lambda m: f"⟦{m.group(1)}CTA⟧", t)
+    if t.count("⟦CTA⟧") != t.count("⟦/CTA⟧"):
+        t = t.replace("⟦CTA⟧", "").replace("⟦/CTA⟧", "")
+    return t
 
 
 def generate(job, cfg):
@@ -4694,7 +4707,7 @@ DURACAO MAXIMA: {total} palavras narradas (se a ficha sustenta menos, planeje me
 Crie o PLANO COMPLETO do roteiro com EXATAMENTE {n} capitulos (ate {per} palavras cada; menos onde a ficha nao sustentar). Pense como estrategista de retencao: cada curiosidade aberta precisa de recompensa.
 {FID_PLANO if fid else ''}
 Se ha adaptacao de outra cultura, crie o mapa de adaptacao (original -> equivalente na cultura-alvo).
-{('VENDA ATIVADA: inclua no JSON o campo "ctas" com as chamadas de venda e em que capitulo entram. Posicao: ' + ('so no ultimo capitulo (tipo principal)' if venda.get('onde') == 'fim' else 'uma insercao curta no meio do video (tipo ponte) e a principal no ultimo capitulo') + f'; no maximo {min(2, int(venda.get("n_ctas") or 2))} no total. Em "objetivo", diga qual necessidade do PUBLICO DA OFERTA o roteiro ja despertou ali (nunca o problema especifico do video como algo que o produto resolve).') if venda else ''}
+{('VENDA ATIVADA: inclua no JSON o campo "ctas" com as chamadas de venda e em que capitulo entram. Posicao: ' + ('so no ultimo capitulo (tipo principal)' if venda.get('onde') == 'fim' else 'uma insercao curta no meio do video (tipo ponte) e a principal no ultimo capitulo') + f'; no maximo {min(2, int(venda.get("n_ctas") or 2))} no total. Em "objetivo", diga qual necessidade do PUBLICO DA OFERTA o roteiro ja despertou ali (so a necessidade, em 1 frase; a ficha do produto e as regras da venda o escritor ja tem).') if venda else ''}
 {'Em cada capitulo, liste em "facts" os IDs (ex.: "F3") dos fatos da ficha que ele vai usar (cada fato em um capitulo so). Cada capitulo so recebera os fatos que voce listar.' if facts else ''}
 
 Responda SOMENTE com JSON:
@@ -4741,7 +4754,7 @@ Responda SOMENTE com JSON:
                 c_[k_] = [c_[k_]] if c_.get(k_) else []
     if v2 and chs:                                     # 11/dez: palavras pela densidade, soma perto da duracao pedida
         soma = sum(int(c_["words"]) for c_ in chs) or 1
-        if soma > 1.1 * total:                          # 25/dez: so encolhe; o diretor que planejou menos nao e esticado
+        if soma > 1.1 * total or soma < 0.9 * total:    # 26/dez: total ja e o que o material sustenta; o plano segue o total
             for c_ in chs:
                 c_["words"] = max(int(0.4 * per), round(int(c_["words"]) * total / soma))
         if str(plan.get("aviso_extensao") or "").strip():
@@ -4886,10 +4899,7 @@ Responda SOMENTE com JSON:
         if not facts:
             return ""
         return ("\nFATOS PESQUISADOS PARA ESTE CAPITULO — USE ESTES DADOS COM EVIDÊNCIA:\n"
-                "• Status CONTROVERSO: contextualize a divergência relevante; NÃO é obrigatório narrar todas as versões — contextualize o que for relevante para a narrativa e omita detalhes secundários. Não transforme versão controversa em fato definitivo.\n"
-                "• Status NAO_COMPROVADO / FONTE_NAO_VERIFICADA = NÃO use como fato afirmativo; use 'segundo...' ou omita.\n"
-                "• Status CONFIRMADO/BEM_FUNDAMENTADO: pode afirmar; cite a publicação quando fortalecer a narrativa (não precisa citar em toda frase).\n"
-                "• Status CONTRADITO: uma 2ª fonte indicou outro valor (está no fim da linha). NÃO afirme o número original: use o valor da 2ª fonte com atribuição, ou fale de forma aproximada.\n" + chapter_facts(c) + "\n")
+                + USO_FATOS + chapter_facts(c) + "\n")
 
     vendas_antes = vendas_anteriores(p.get("id")) if venda else ""
 
@@ -4902,7 +4912,7 @@ Responda SOMENTE com JSON:
         t_ = cta_map[n_]
         if t_["tipo"] == "principal" or n_ == len(chs):
             onde = ("VENDA PRINCIPAL NESTE CAPITULO: um trecho de 90 a 130 palavras, DEPOIS do fecho do conteudo e ANTES da despedida. "
-                    "E o unico lugar do video com a ficha do produto (paginas, formato, garantia) e diz como acessar. Nao ligue o produto ao tema do video (nunca diga que o tema de hoje faz parte de uma area do produto).")
+                    "E o unico lugar do video com a ficha do produto (paginas, formato, garantia) e diz como acessar.")
         else:
             onde = ("VENDA CURTA DO MEIO NESTE CAPITULO: um trecho de NO MAXIMO 40 palavras, logo apos um momento de identificacao e depois de entregar algo util. "
                     "Sem ficha do produto (nada de paginas, formato, preco ou garantia). Logo depois dele, volte ao conteudo com um gancho para o que vem a seguir.")
@@ -4912,7 +4922,7 @@ Responda SOMENTE com JSON:
                 + (("\nCOPIAS JA USADAS EM OUTROS VIDEOS DO CANAL (nao repita a dor, a cena nem as frases):\n" + vendas_antes) if vendas_antes else ""))
 
     SUB_RX = re.compile(r"subscri|inscre|inscri[tz]|abonn|abonni|abbon|suscri|iscriv|zasubskry|subskry|prenumer|abonera|tilmeld|abone|"
-                        r"odebír|odebir|odběr|odber|odoberaj|feliratkoz|tilaa|εγγρα|abonuo|pretplat|претплат|"
+                        r"odebírej|odebirej|(?:se|te) k odb[ěe]ru|odb[ěe]ru? (?:tohoto |našeho |nášho )?kan|dejte odb[ěe]r|odoberaj|feliratkoz|tilaa|εγγρα|abonuo|pretplat|претплат|"
                         r"подпиш|подпис|підпиш|підпис|구독|購読|订阅|訂閱|اشترك|subscrib", re.I)
 
     def sub_instr(n_):
@@ -4998,7 +5008,7 @@ Batidas (em ordem): {json.dumps(beats_sem_secoes(c.get('beats'), first and (plan
 {v2c}
 {orig_block(idx)}
 {'ESTE E O CAPITULO DE ABERTURA: comece pela ABERTURA acima, dita uma unica vez e sem saudacao; depois entre direto no primeiro assunto.' if first else 'Continue direto, sem recapitular nem cumprimentar.'}
-{('ESTE E O ULTIMO CAPITULO: um unico fecho do conteudo, depois a venda principal e so entao a despedida.' if venda else 'ESTE E O ULTIMO CAPITULO: um unico fecho, com um sentido novo sobre o que foi visto (relacao ou contraste; nunca uma causa ou consequencia que a ficha nao diga), sem relistar itens nem numeros.') if last else 'Nao conclua o video.'}
+{('ESTE E O ULTIMO CAPITULO: um unico fecho do conteudo, sem relistar itens nem numeros, depois a venda principal e so entao a despedida.' if venda else 'ESTE E O ULTIMO CAPITULO: um unico fecho, sem relistar itens nem numeros e sem causa ou consequencia que a ficha nao diga.') if last else 'Nao conclua o video.'}
 {cta_instr(c['n'])}
 {sub_instr(c['n'])}
 {itens_instr(c)}
@@ -5006,8 +5016,61 @@ Batidas (em ordem): {json.dumps(beats_sem_secoes(c.get('beats'), first and (plan
 {PRECISAO}
 {ja}
 {extra_fix}
-TAMANHO: ate {c.get('words', per)} palavras (teto, nao meta).
-Nunca escreva rótulos ("Rehook", "Teste:", "Nota:", "Confissão"). Se a ficha acabar antes do tamanho, TERMINE: menor é melhor que repetido. Escreva apenas a narracao."""
+TAMANHO: cerca de {c.get('words', per)} palavras desenvolvendo cada batida e fato so com conteudo novo; se acabar o que dizer de novo, termine antes: ficar um pouco abaixo e melhor que recontar.
+Nunca escreva rótulos ("Rehook", "Teste:", "Nota:", "Confissão"). Escreva apenas a narracao."""
+
+    def roteiro_inteiro():
+        """26/dez: o roteiro INTEIRO numa chamada so (quem escreve ve tudo o que ja disse). As marcas ===CAP n=== separam os capitulos.
+        Resposta cortada pelo tamanho = uma continuacao que recebe o que ja foi escrito. O que faltar volta vazio."""
+        blocos = []
+        for i, c in enumerate(chs):
+            first, last = i == 0, i == len(chs) - 1
+            linhas = [f"### CAPITULO {c['n']} de {len(chs)}: \"{c.get('title', '')}\"",
+                      f"Batidas (em ordem): {json.dumps(beats_sem_secoes(c.get('beats'), first and (plan.get('hook') or {}).get('idea'), c.get('rehook_end') and not last), ensure_ascii=False)}",
+                      ('Passagem para o proximo (uma frase, uma vez): ' + str(c['rehook_end'])) if c.get('rehook_end') and not last else '',
+                      ("FATOS DESTE CAPITULO:\n" + chapter_facts(c)) if facts else '',
+                      orig_block(i),
+                      (('ESTE E O ULTIMO CAPITULO: um unico fecho do conteudo, sem relistar itens nem numeros, depois a venda principal e so entao a despedida.' if venda else
+                        'ESTE E O ULTIMO CAPITULO: um unico fecho, sem relistar itens nem numeros e sem causa ou consequencia que a ficha nao diga.') if last else ''),
+                      cta_instr(c['n']).split("\n", 1)[-1] if c['n'] in cta_map and c['n'] not in sub_map else (cta_instr(c['n']) if c['n'] in cta_map else ''), sub_instr(c['n']) if c['n'] in sub_map else '', itens_instr(c),
+                      f"TAMANHO: cerca de {c.get('words', per)} palavras."]
+            blocos.append("\n".join(x for x in linhas if x))
+        legenda = ("\nUSO DOS FATOS:\n" + USO_FATOS) if facts else ""
+        base = f"""{ctx_cap}
+TITULO: {title}
+ABERTURA DO VIDEO (primeiros 30 s): {(plan.get('hook') or {}).get('idea', '')}
+{legenda}
+{PRECISAO}
+{ganchos_instr({})}
+
+ESCREVA O ROTEIRO INTEIRO, do comeco ao fim, como UM texto continuo.
+Pedido de inscricao e venda SO nos capitulos que trouxerem a instrucao; nos outros, nada disso, mesmo que as regras do canal mandem.
+Comece pela ABERTURA, dita uma unica vez e sem saudacao. Nao conclua o video antes do ultimo capitulo.
+FORMATO: antes de cada capitulo, sozinha numa linha, a marca ===CAP n=== (n = numero do capitulo). Depois do ultimo, sozinha numa linha, ===FIM===.
+Fora essas marcas, escreva apenas a narracao, sem titulos nem rotulos.
+
+""" + "\n\n".join(blocos)
+        feitos = {}
+        for _ in range(3):
+            faltam = [i for i in range(len(chs)) if i not in feitos]
+            if not faltam:
+                break
+            extra = ""
+            if feitos:
+                extra = ("\n\nJA ESCRITO (o espectador ja ouviu; NAO repita):\n" + "\n\n".join(f"===CAP {chs[i]['n']}===\n{feitos[i]}" for i in sorted(feitos))
+                         + f"\n\nContinue: escreva SOMENTE os capitulos {', '.join(str(chs[i]['n']) for i in faltam)}, com as mesmas marcas.")
+            t = call("draft", CRAFT, base + extra, cfg, "draft", log)
+            partes = re.split(r"(?mi)^[\s*#]*===\s*(CAP(?:[IÍ]TULO)?\s*\d+|FIM)\s*===[\s*]*$", t)
+            terminou = any(m.upper() == "FIM" for m in partes[1::2])
+            achados = [(int(re.sub(r"\D", "", m)) - 1, x.strip()) for m, x in zip(partes[1::2], partes[2::2]) if m.upper() != "FIM"]
+            if achados and not terminou:
+                achados.pop()                                   # sem o FIM, o ultimo pode ter sido cortado no meio
+            novos = {i: x for i, x in achados if i in faltam and x}
+            if not novos:
+                break
+            feitos.update(novos)
+            log(f"roteiro escrito de uma vez: capitulos {', '.join(str(i + 1) for i in sorted(novos))} ({sum(len(x.split()) for x in novos.values())} palavras)")
+        return feitos
 
     use_qa = job.get("qa", True)
     results = {}                                        # capitulos ja escritos (o seguinte le os anteriores)
@@ -5050,7 +5113,7 @@ Para CADA afirmação factual no texto (números, datas, nomes, cifras, responsa
 2. Verifique: o texto respeita o status do fato? Há correspondência interna (rastreabilidade) entre afirmação e evidência?
    - Status CONFIRMADO/BEM_FUNDAMENTADO: pode afirmar; a atribuição narrativa ('segundo X', 'documento Y') é OPCIONAL — use quando fortalecer a narrativa, não em toda frase.
    - Status CONTROVERSO: contextualize a divergência RELEVANTE; NÃO é obrigatório narrar todas as versões — contextualize o que importa para a narrativa, omita detalhes secundários, NÃO transforme versão controversa em fato definitivo.
-   - Status NAO_COMPROVADO/FONTE_NAO_VERIFICADA: NÃO afirme como fato; use 'segundo X' ou omita.
+   - Para os demais status vale esta regra: {USO_FATOS}
    - Status FONTE_NAO_VERIFICADA: trata-se como NAO_COMPROVADA para fins de afirmação.
 3. Se o texto afirma número/data/nome NÃO presente na pesquisa → PROBLEMA ALTA.
 4. Se o texto contradiz excerto/URL da pesquisa → PROBLEMA ALTA.
@@ -5111,7 +5174,14 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
     stage("escrita e revisao" if use_qa else "escrita")
     with ThreadPoolExecutor(max_workers=1) as ex:
         fd = ex.submit(desc)                            # so a descricao em paralelo; capitulos um apos o outro
+        if os.environ.get("DG_ROT_DE_UMA_VEZ") == "1":
+            try:
+                results.update(roteiro_inteiro())
+            except Exception as e:                      # noqa: BLE001
+                log(f"escrita de uma vez falhou ({str(e)[:100]}), indo capitulo por capitulo")
         for i in range(len(chs)):
+            if i in results:
+                continue
             try:
                 results[i] = cycle(i)[1]
             except Exception as e:                      # noqa: BLE001
@@ -5121,6 +5191,24 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
             description = fd.result()
         except Exception as e:
             description = f"(falha ao gerar descricao: {e})"
+
+    for i, c in enumerate(chs):                        # tamanho: capitulo curto e reescrito sozinho (ate 2x)
+        meta = int(c.get("words", per))
+        for _ in range(1):
+            n = len(results[i].split())
+            if n >= 0.7 * meta:
+                break
+            log(f"capítulo {i+1}: saiu com {n} de ~{meta} palavras — completando")
+            fx = (f"ESTE CAPITULO SAIU CURTO: {n} palavras; precisa de cerca de {meta}. Reescreva-o INTEIRO nesse tamanho: mantenha o que ja esta "
+                  "e desenvolva so as batidas e fatos que ficaram de fora ou rasos. Sem conteudo novo para isso, devolva o texto como esta.\n\nVERSAO ATUAL:\n" + results[i])
+            try:
+                novo = call("draft", CRAFT, chapter_prompt(c, i, fx), cfg, "draft", log)
+            except Exception as e:             # noqa: BLE001
+                log(f"capítulo {i+1}: não completou ({str(e)[:80]})")
+                break
+            if len(novo.split()) <= n:
+                break
+            results[i] = novo
 
     faltou_item = []
     if itens:                                          # conferencia final: o roteiro entrega o que o titulo promete?
@@ -5174,6 +5262,26 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                         results[i_] = novo
                 except Exception as e:             # noqa: BLE001
                     log(f"capítulo {n_}: reescrita falhou ({str(e)[:80]})")
+
+    for i in list(results):                            # marcador de venda escrito torto (⟧/CTA⟧) iria para a narracao
+        results[i] = conserta_cta(results[i])
+
+    for n_ in sorted(cta_map):                         # venda prevista que o texto nao trouxe: escreve so o trecho
+        i_ = n_ - 1
+        if not (0 <= i_ < len(chs)) or "⟦CTA⟧" in results.get(i_, ""):
+            continue
+        log(f"capítulo {n_}: faltou a venda — escrevendo o trecho")
+        try:
+            t_ = call("draft", CRAFT, f"{ctx_cap}\nTITULO: {title}\nCAPITULO JA ESCRITO:\n{results[i_]}\n\nEscreva SOMENTE o trecho de venda que "
+                      f"faltou, para entrar no fim dele:\n{cta_instr(n_)}", cfg, "draft", log)
+            m = re.search(r"⟦CTA⟧.*?⟦/CTA⟧", conserta_cta(t_), re.S)
+            if not m:
+                raise RuntimeError("veio sem os marcadores")
+            pars = results[i_].strip().split("\n\n")
+            pars.insert(len(pars) - 1 if i_ == len(chs) - 1 and len(pars) > 1 else len(pars), m.group(0))
+            results[i_] = "\n\n".join(pars)
+        except Exception as e:                 # noqa: BLE001
+            log(f"ATENÇÃO: capítulo {n_} ficou sem a venda ({str(e)[:80]})")
 
     aud_glob = {"rodou": False, "motivo": "desligada (DG_ROT_AUDITORIA)"}
     if os.environ.get("DG_ROT_AUDITORIA", "0" if rapido() else "1") == "1" and chs:
@@ -5288,7 +5396,8 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                 log(f"capítulo {i + 1}: tirei {len(fora)} frase(s) de inscrição a mais")
 
     antes_rev = {i: results[i] for i in range(len(chs))}
-    if os.environ.get("DG_ROT_ENXUGA", "1") != "0" and chs:
+    rep = None                  # 26/dez (pedido do dono): revisao por IA desligada (gastava mais Claude que o plano); DG_ROT_ENXUGA=1 religa
+    if os.environ.get("DG_ROT_ENXUGA") == "1" and chs:
         stage("revisão de repetições")
         import revisao_repeticao as RR
         rep = RR.revisa(sys.modules[__name__], results, chs, sub_map, cfg, p.get("language") or "", log, itens, facts)

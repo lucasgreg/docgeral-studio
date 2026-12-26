@@ -636,6 +636,9 @@ b,strong{font-weight:600}
 #and-log .rg-sinal{font-size:11.5px;color:var(--tx3);margin:3px 0 10px 16px;overflow-wrap:anywhere}
 #and-log .rg-item{display:flex;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
 @keyframes rgp{50%{opacity:.3}}
+/* 26/dez: linha do vídeo que foi aberto (some sozinha) */
+#proj-lista .chk.proj{transition:background-color .8s,box-shadow .8s}
+#proj-lista .chk.proj.vendo.vendo{background:rgba(var(--gold-rgb),.22);box-shadow:inset 4px 0 0 var(--gold),inset 0 0 0 1px rgba(var(--gold-rgb),.55)}
 </style>
 </head>
 <body>
@@ -2158,7 +2161,7 @@ function projetosRender(){
   $("#proj-lista").innerHTML = L.length ? L.map(p=>{
     const bt = p.estado==="pronto" ? `<button class="bt pq" data-p="abrir">Abrir</button>${p.roteiro_dir?`<button class="bt pq" data-p="roteiro" title="Roteiro, descrição, pesquisa e fontes deste vídeo">Roteiro</button>`:""}`
              : p.estado==="parado" ? `<button class="bt pq" data-p="continuar">Continuar</button>` : `<button class="bt pq" data-p="ver">Ver</button>`;
-    return `<div class="chk proj${p.postado?" postado":""}" data-proj="${p.id}"><input type="checkbox" class="en-cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
+    return `<div class="chk proj${p.postado?" postado":""}${p.id===window.VENDO?" vendo":""}" data-proj="${p.id}"><input type="checkbox" class="en-cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
       <span class="ic${p.estado==="pronto"?"":" falta"}"${p.postado?' title="já subi"':""}>${p.postado?"✓":""}</span><div class="t">${canalTag(p.canal)}${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
       <div class="acoes-v">${bt}${p.estado==="pronto"&&p.gb>=0.1?`<button class="bt pq" data-p="limpar" title="Apaga os arquivos de trabalho e mantém o vídeo entregue">Limpar · ${String(p.gb).replace(".",",")} GB</button>`:""}<button class="bt pq" data-p="excluir">Excluir</button></div></div>`; }).join("")
     : `<div class="vazio">${T.length?"Nenhum vídeo de hoje ainda. Os anteriores estão na aba Todos.":"Nenhum vídeo ainda. Comece em Novo vídeo ou Em massa."}</div>`;
@@ -2454,9 +2457,17 @@ $("#proj-lista").onclick = e=>{ const linha=e.target.closest("[data-proj]"); if(
   else if(b.dataset.p==="ver"){ JOB_VER=id; vai("estudio","andamento"); }
   else if(b.dataset.p==="continuar"){ continuar([id]); JOB_VER=id; vai("estudio","andamento"); }
   else if(b.dataset.p==="limpar") limpaProjeto(id);
-  else if(b.dataset.p==="roteiro"){ const p=projetosLista().find(x=>x.id===id)||{};
+  else if(b.dataset.p==="roteiro"){ grifa(id); const p=projetosLista().find(x=>x.id===id)||{};
     if(window.rtVerRoteiro) window.rtVerRoteiro(p.roteiro_dir).then(ok=>{ if(!ok) toast("O roteiro deste vídeo não está mais em Roteiros."); }); }
-  else API("/api/abrir-pasta", {slug:id, output:true}); };
+  else { grifa(id); API("/api/abrir-pasta", {slug:id, output:true}); } };
+// 26/dez: a linha do vídeo aberto (Abrir / Roteiro) fica grifada; os 6 s só contam com o estúdio à frente e sem popup
+let VENDO_RESTA=0, VENDO_T=null;
+function grifa(id){ window.VENDO=id; VENDO_RESTA=6000; clearInterval(VENDO_T);
+  $$("#proj-lista .chk.proj").forEach(l=>l.classList.toggle("vendo",l.dataset.proj===id));
+  VENDO_T=setInterval(()=>{ const popup=document.querySelector(".rt-modal-box");
+    if(!document.hasFocus() || (popup && popup.getClientRects().length)) return;
+    if((VENDO_RESTA-=250)>0) return;
+    clearInterval(VENDO_T); window.VENDO=null; $$("#proj-lista .vendo").forEach(l=>l.classList.remove("vendo")); },250); }
 // 18/dez: "já subi" = 2 cliques na linha põem o ✓ verde; 1 clique tira (botões e quadradinho não contam)
 const TIROU={};
 function marcaPostado(id){ const p=PRONTOS.find(x=>x.id===id); if(!p) return; const sim=!p.postado;
