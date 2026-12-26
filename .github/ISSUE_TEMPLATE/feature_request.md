@@ -1,14 +1,14 @@
 ---
-name: Feature request
-about: Suggest an improvement
+name: Sugerir melhoria
+about: Proponha uma melhoria
 labels: enhancement
 ---
 
-**Problem**
-What are you trying to do, and what gets in the way?
+**Problema**
+O que você está tentando fazer e o que atrapalha?
 
-**Proposed solution**
+**Solução proposta**
 
-**Alternatives considered**
+**Alternativas consideradas**
 
-**Would you like to work on it?**
+**Você gostaria de fazer essa melhoria?**

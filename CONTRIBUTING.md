@@ -1,15 +1,15 @@
-# Contributing to Doc Geral Studio
+# Como contribuir com o Doc Geral Studio
 
-Thanks for your interest. This project is a working production tool, so the main rule is:
-**do not change behavior unless the change is the point of the pull request.**
+Obrigado pelo interesse. Este é um projeto usado em produção de verdade, então a regra principal é:
+**não mude o comportamento, a menos que a mudança seja o objetivo do pull request.**
 
-## Before you start
+## Antes de começar
 
-- Open an issue first for anything larger than a small fix, so we can agree on the approach.
-- The UI, logs and many comments are in Portuguese. Issues and pull requests can be written in English or Portuguese.
-- Read the [README](README.md), especially *Architecture* and *Known limitations*.
+- Para algo maior que uma correção pequena, abra uma issue primeiro, para combinarmos o caminho.
+- A tela, os logs e muitos comentários estão em português. Issues e pull requests podem ser em português ou inglês.
+- Leia o [README](README.md), principalmente *Arquitetura* e *Limitações conhecidas*.
 
-## Development setup
+## Preparar o ambiente
 
 ```bash
 git clone https://github.com/lucasgreg/docgeral-studio.git
@@ -20,30 +20,30 @@ python3 -m venv .venv
 .venv/bin/python estudio/checar.py
 ```
 
-You also need `ffmpeg`, `yt-dlp` and Node.js on your PATH.
+Você também precisa de `ffmpeg`, `yt-dlp` e Node.js no PATH.
 
-## Checks before opening a pull request
+## Conferências antes de abrir um pull request
 
-There is no automated test suite yet. At minimum:
+Ainda não há testes automáticos. No mínimo:
 
 ```bash
 .venv/bin/python -m compileall -q motor estudio
 for f in estudio/*.js; do node --check "$f"; done
 ```
 
-If you touched the render or the plan, run a short video with a sample from `exemplos/` and describe the result
-in the pull request. Tests for deterministic parts are very welcome (see the roadmap in the README).
+Se mexeu no render ou no plano, gere um vídeo curto com um exemplo de `exemplos/` e descreva o resultado no
+pull request. Testes para as partes determinísticas são muito bem-vindos (veja os próximos passos no README).
 
-## Guidelines
+## Orientações
 
-- Keep changes small and focused; no mass reformatting or renaming.
-- Do not add heavy imports (PyTorch, faster-whisper) to the studio process (`estudio/`); they slow down the UI.
-- Platform-specific code must keep both branches working (`sys.platform == "darwin"` / Windows).
-- Any new external call must fail gracefully: an engine that fails or is out of quota must let the next one take over.
-- Never commit anything from `dados/`, `projetos/`, `output/`, `biblioteca/` or `roteiros/`, and never commit keys,
-  tokens, cookies or browser profiles. `.gitignore` covers these; check `git status` before committing.
-- Media and assets you add must have a license that allows redistribution; state the source.
+- Mudanças pequenas e focadas; sem reformatar ou renomear em massa.
+- Não importe bibliotecas pesadas (PyTorch, faster-whisper) no processo do estúdio (`estudio/`): a tela fica lenta.
+- Código específico de sistema precisa manter os dois caminhos funcionando (`sys.platform == "darwin"` / Windows).
+- Toda chamada externa nova precisa falhar sem quebrar: um motor com erro ou sem cota deixa o próximo assumir.
+- Nunca envie nada de `dados/`, `projetos/`, `output/`, `biblioteca/` ou `roteiros/`, nem chaves, tokens, cookies ou
+  perfis de navegador. O `.gitignore` cobre isso; confira o `git status` antes do commit.
+- Mídias e arquivos que você adicionar precisam de licença que permita redistribuir; informe a fonte.
 
 ## Pull requests
 
-Fill in the pull request template: what changed, why, how you tested it, and on which OS.
+Preencha o modelo de pull request: o que mudou, por quê, como testou e em qual sistema.

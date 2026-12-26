@@ -1,110 +1,110 @@
-# Doc Geral Studio — Open Source Profile
+# Doc Geral Studio: perfil do projeto de código aberto
 
-Repository: https://github.com/lucasgreg/docgeral-studio
-Maintainer: [@lucasgreg](https://github.com/lucasgreg)
+Repositório: https://github.com/lucasgreg/docgeral-studio
+Responsável: [@lucasgreg](https://github.com/lucasgreg)
 
-## Overview
+## Visão geral
 
-Doc Geral Studio is a local application that turns a narration script into a finished documentary-style video
-(1080p, 24 fps MP4). It combines text-to-speech, LLM-driven editing decisions, archive and stock media search,
-programmatic animated graphics and an ffmpeg/Chromium render pipeline, all controlled from a browser UI served
-on `127.0.0.1`.
+O Doc Geral Studio é um aplicativo local que transforma um roteiro de narração em um vídeo pronto no estilo
+documentário (MP4 1080p, 24 fps). Ele junta voz sintética, decisões de edição feitas por IA, busca de imagens de
+arquivo e de banco, gráficos animados feitos por código e um render com ffmpeg e Chromium, tudo controlado por uma
+tela no navegador servida em `127.0.0.1`.
 
-It started as a Windows tool shared within the Dark Palace creator community. This repository contains the
-maintainer's macOS port and the features developed on top of it.
+Começou como uma ferramenta para Windows compartilhada na comunidade de criadores Dark Palace. Este repositório tem a
+adaptação para Mac feita pelo responsável e os recursos desenvolvidos em cima dela.
 
-## Problem it solves
+## O problema que resolve
 
-Narrated documentary videos require many manual, time-consuming steps: narration, research of footage and photos,
-graphics, timing every cut to the voice, and rendering. Doing this for several videos per week is not feasible for a
-single creator. Doc Geral Studio automates the full chain and makes each step resumable and inspectable (every
-decision is written to a project folder as JSON and logs).
+Um documentário narrado exige muitas etapas manuais e demoradas: narração, busca de filmagens e fotos, gráficos,
+encaixe de cada corte na voz e render. Fazer isso para vários vídeos por semana não é viável para uma pessoa só. O Doc
+Geral Studio automatiza a cadeia inteira e deixa cada etapa retomável e conferível (cada decisão fica gravada na pasta
+do projeto, em JSON e logs).
 
-## Who can benefit
+## Para quem serve
 
-- Independent creators producing narrated explainer, history, science or travel videos.
-- Developers interested in LLM-orchestrated media pipelines: multi-engine fallback, quota handling,
-  word-timed rendering, programmatic motion graphics.
-- Educators and small teams who need documentary-style material without a video editor.
+- Criadores independentes de vídeos narrados de explicação, história, ciência ou viagem.
+- Desenvolvedores interessados em produção de mídia orquestrada por IA: reserva entre vários motores, controle de cota,
+  render no tempo de cada palavra e animação por código.
+- Professores e equipes pequenas que precisam de material em estilo documentário sem um editor de vídeo.
 
-## Existing features (implemented in this repository)
+## O que já existe neste repositório
 
-- Script → narration (Fish Audio, DarkPlanner) with word-level timing and number normalization.
-- Automatic script language detection.
-- LLM edit plan with a fallback queue across Codex CLI, Claude CLI, Gemini, Antigravity CLI and DeepSeek;
-  engines out of quota are removed until their reset time.
-- Media search: YouTube (yt-dlp), Wikimedia Commons, archive.org, Pexels, Pixabay; LLM shot selection;
-  reusable local footage cache.
-- Content filter for archive photos (multilingual keywords + LLM vision review).
-- AI image generation for gaps (Google Flow via Chrome profiles, Codex, Gemini).
-- Library of animated HTML/CSS/Canvas graphics (maps, rankings, counters, timelines, satellite routes,
-  documents, 2D reconstructions) with visual themes.
-- Chromium/Playwright scene render, ffmpeg mix, hardware encoder detection (VideoToolbox, NVENC, AMF, QSV).
-- Render queue with a system-wide lock; delivery verification of the output MP4.
-- Script writer module: research, outline, chapters, review, second-source fact checking, cultural adaptation.
+- Roteiro → narração (Fish Audio, DarkPlanner) com o tempo de cada palavra e números preparados para a fala.
+- Detecção automática do idioma do roteiro.
+- Plano de edição feito por IA, com fila de reserva entre Codex CLI, Claude CLI, Gemini, Antigravity CLI e DeepSeek;
+  motor sem cota sai da fila até a hora em que volta.
+- Busca de mídia: YouTube (yt-dlp), Wikimedia Commons, archive.org, Pexels, Pixabay; a IA escolhe as tomadas; as
+  filmagens baixadas são reaproveitadas.
+- Filtro de conteúdo nas fotos de arquivo (palavras em vários idiomas + análise visual por IA).
+- Imagens de IA para o que faltar (Google Flow por perfis do Chrome, Codex, Gemini).
+- Biblioteca de gráficos animados em HTML/CSS/Canvas (mapas, rankings, contadores, linhas do tempo, rotas em satélite,
+  documentos, reconstruções 2D) com temas visuais.
+- Render das cenas em Chromium/Playwright, mixagem no ffmpeg e uso do codificador da placa quando há.
+- Fila de render com trava única no computador; o MP4 é conferido antes da entrega.
+- Gerador de roteiros: pesquisa, plano, capítulos, revisão, conferência de fatos em segunda fonte e adaptação cultural.
 
-Experimental (in code, limited real-world testing): parallel Google Flow accounts, DarkPlanner assisted image mode,
-LLM-generated custom scene components, parallel sub-agent planning for long videos, narrative fidelity mode.
+Experimental (está no código, com pouco teste real): contas do Google Flow em paralelo, modo assistido de imagens do
+DarkPlanner, componentes de cena criados pela IA, planejamento com subagentes em vídeos longos, modo de fidelidade
+narrativa.
 
-## Technologies
+## Tecnologias
 
-Python 3, Playwright + Chromium, ffmpeg, numpy/scipy/Pillow, yt-dlp, three.js, plain HTML/JS UI (no build step),
-CLI and HTTP integrations with several LLM and TTS providers.
+Python 3, Playwright + Chromium, ffmpeg, numpy/scipy/Pillow, yt-dlp, three.js, tela em HTML/JS puro (sem etapa de
+build) e integrações por linha de comando e HTTP com vários serviços de IA e de voz.
 
-## Technical highlights
+## Destaques técnicos
 
-- **Engine-agnostic LLM layer** (`motor/llm.py`): per-task queues (text, vision, image), immediate fallback on errors,
-  quota-aware exclusion with provider-reported reset times, usage logging without storing prompt content.
-- **Word-timed editing**: cuts and on-screen graphics are aligned to the actual spoken word timestamps.
-- **Deterministic guards around LLM output**: plans are validated locally (numbers on screen must be in the narration,
-  on-screen text must match the narration language, pacing and repetition rules) before rendering.
-- **Resumability**: every stage writes its artifacts; "Continue" skips work already done and never pays twice for narration.
-- **Cross-platform process control** (macOS/Windows) without blocking system tools.
+- **Camada de IA sem depender de um motor** (`motor/llm.py`): filas por tarefa (texto, visão, imagem), troca imediata
+  em caso de erro, motor sem cota fora da fila até o horário informado pelo serviço, registro de uso sem guardar o texto.
+- **Edição no tempo da palavra:** cortes e gráficos acompanham o momento em que cada palavra é falada.
+- **Travas locais sobre a saída da IA:** o plano é conferido antes do render (número na tela tem de estar na narração,
+  texto no idioma do vídeo, regras de ritmo e repetição).
+- **Retomada:** cada etapa grava o que fez; o "Continuar" pula o que já está pronto e não paga a narração duas vezes.
+- **Controle de processos em macOS e Windows** sem travar ferramentas do sistema.
 
-## Current state, honestly
+## Situação atual, com franqueza
 
-- Used for real video productions by the maintainer.
-- No automated test suite yet; checks are manual.
-- UI, logs and many comments are in Portuguese.
-- Some modules are very large and would benefit from careful splitting.
-- No license chosen yet (being decided; see README).
-- Some integrations (YouTube downloads, browser automation of Google Flow) depend on third-party terms of use.
+- Usado em produções reais pelo responsável.
+- Ainda sem testes automáticos; a conferência é manual.
+- Tela, logs e muitos comentários em português.
+- Alguns módulos são muito grandes e precisam ser divididos com cuidado.
+- Sem licença escolhida ainda (em decisão; veja o README).
+- Algumas integrações (download do YouTube, automação do Google Flow no navegador) dependem dos termos de terceiros.
 
-## Potential use by third parties
+## Uso possível por outras pessoas
 
-- As a complete local tool for creators (after installation and their own API keys).
-- As reusable components: the LLM fallback layer, the graphics library (`motor/doc_pecas*.py`), the hardware
-  encoder detection (`motor/render_hw.py`), the ffprobe parsing helpers and the render lock.
+- Como ferramenta local completa para criadores (depois de instalar e colocar as próprias chaves).
+- Como peças reutilizáveis: a camada de reserva entre IAs, a biblioteca de gráficos (`motor/doc_pecas*.py`), a detecção
+  do codificador de vídeo (`motor/render_hw.py`), a leitura do ffprobe e a trava de render.
 
-## Evolution plan (not implemented yet)
+## Plano de evolução (ainda não feito)
 
-1. Automated tests for deterministic logic and a GitHub Actions CI.
-2. English UI (i18n) and English documentation of all configuration switches.
-3. Package the reusable components with clear interfaces.
-4. Refactor the largest modules without behavior changes, guided by tests.
-5. Make third-party-terms-sensitive integrations optional and clearly isolated.
+1. Testes automáticos da lógica determinística e integração contínua no GitHub Actions.
+2. Tela em inglês e documentação de todas as opções de configuração.
+3. Empacotar as peças reutilizáveis com interfaces claras.
+4. Dividir os módulos maiores sem mudar o comportamento, guiado por testes.
+5. Deixar opcionais e isoladas as integrações sensíveis a termos de terceiros.
 
-## How external developers can contribute
+## Como outros desenvolvedores podem ajudar
 
-- Write tests for pure functions (number normalization, pacing rules, plan validation).
-- Translate the UI and documentation.
-- Report and fix platform issues (Windows re-testing, Linux support).
-- Add graphics templates or visual themes.
-- Improve installation on clean machines.
+- Escrever testes das funções puras (números, ritmo, conferência do plano).
+- Traduzir a tela e a documentação.
+- Relatar e corrigir problemas de sistema (retestar no Windows, suporte a Linux).
+- Criar modelos de gráficos ou temas visuais.
+- Melhorar a instalação em computadores novos.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Veja o [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## How a Claude subscription would help
+## Como uma assinatura do Claude ajudaria
 
-The maintainer already uses Claude Code in the development workflow (debugging, macOS porting, writing changes and
-the project's internal notes), and the studio itself can use the Claude CLI as one of its LLM engines. Extended access
-would be used for:
+O responsável já usa o Claude Code no desenvolvimento (correção de erros, adaptação para Mac, mudanças e notas internas
+do projeto), e o próprio estúdio pode usar o Claude CLI como um dos motores de IA. Um acesso maior seria usado para:
 
-- **Tests:** building the missing test suite for the deterministic parts of the pipeline.
-- **Maintenance:** reviewing and safely splitting the largest modules with test coverage.
-- **Documentation:** English documentation of architecture, configuration and the graphics library.
-- **Internationalization:** translating the UI and messages.
-- **Expansion:** Linux support and re-testing the Windows build after the macOS changes.
-- **Running the pipeline:** the plan step of long videos is LLM-intensive; higher limits allow more end-to-end testing.
+- **Testes:** criar os testes que faltam para as partes determinísticas.
+- **Manutenção:** revisar e dividir com segurança os módulos maiores, com cobertura de testes.
+- **Documentação:** documentar arquitetura, configuração e biblioteca de gráficos.
+- **Internacionalização:** traduzir a tela e as mensagens.
+- **Expansão:** suporte a Linux e reteste no Windows depois das mudanças do Mac.
+- **Rodar o processo:** o plano de vídeos longos gasta muita IA; limites maiores permitem mais testes completos.
 
-No usage, download or impact numbers are claimed in this document.
+Este documento não afirma nenhum número de uso, download ou impacto.

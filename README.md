@@ -1,111 +1,109 @@
 # Doc Geral Studio
 
-A local, script-to-documentary production tool. You give it a narration script; it produces a finished
-1080p / 24 fps MP4 with voice-over, archive footage, real photos, animated graphics, subtitles and music.
+Uma ferramenta local que transforma um roteiro em documentário. Você entrega o roteiro da narração; ela gera um MP4
+pronto em 1080p / 24 fps com voz, filmagens de arquivo, fotos reais, gráficos animados, legendas e música.
 
-It runs entirely on your own machine (a local web UI on `127.0.0.1`) and orchestrates several external
-services — text-to-speech, LLMs, image generators and media sources — that you connect with your own
-accounts and keys.
+Roda inteiramente no seu computador (uma tela no navegador, em `127.0.0.1`) e coordena serviços externos (voz, modelos
+de IA, geradores de imagem e fontes de mídia) que você conecta com as suas próprias contas e chaves.
 
-> **Project status:** working software used for real productions, but early as an open-source project.
-> There are no automated tests yet, the UI and most code comments are in Portuguese, and the license is
-> still being decided (see [License](#license)). Read [Known limitations](#known-limitations) before adopting it.
+> **Situação do projeto:** funciona e é usado em produções reais, mas está no começo como projeto de código aberto.
+> Ainda não há testes automáticos, a tela e a maior parte dos comentários do código estão em português, e a licença
+> ainda está em decisão (veja [Licença](#licença)). Leia as [Limitações conhecidas](#limitações-conhecidas) antes de adotar.
 
 ---
 
-## The problem it addresses
+## O problema que resolve
 
-Producing a narrated documentary-style video is a long chain of manual steps: recording narration,
-searching and trimming footage, finding photos, designing on-screen graphics, timing cuts to the voice,
-and rendering. Doc Geral Studio automates that chain end to end and keeps each step resumable, so a single
-person can go from script to a deliverable video on a laptop.
+Produzir um vídeo narrado em estilo documentário é uma longa sequência de etapas manuais: gravar a narração, procurar e
+cortar filmagens, achar fotos, desenhar os gráficos, encaixar os cortes na voz e renderizar. O Doc Geral Studio
+automatiza essa sequência de ponta a ponta e deixa cada etapa retomável, para uma pessoa só conseguir ir do roteiro ao
+vídeo pronto em um notebook.
 
-## What it does today
+## O que faz hoje
 
-These features exist in the code in this repository:
+Estes recursos existem no código deste repositório:
 
-- **Narration** with Fish Audio (several keys in rotation, cloned voices) or DarkPlanner as an alternative
-  provider; word-level timestamps drive cuts and subtitles. Numbers are normalized for speech (pt/es/en rules).
-- **Automatic language detection** of the script (LLM, with a local fallback).
-- **AI edit plan**: an LLM splits the script into blocks and decides, per block, footage vs. photo vs.
-  animated graphic, camera movement and on-screen text. Multiple LLM engines in a fallback queue
-  (Codex CLI, Claude CLI, Gemini, Antigravity CLI, DeepSeek); an engine out of quota is skipped automatically.
-- **Media search**: YouTube footage (`yt-dlp`), real photos (Wikimedia Commons, archive.org) and free stock
-  (Pexels, Pixabay), with an LLM choosing shots. A local footage library is reused across videos.
-- **Content safety filter** for archive photos (keyword list in ~25 languages + LLM vision review).
-- **AI images** only for what real media cannot cover (Google Flow via a logged-in Chrome profile, Codex,
-  or Gemini image models).
-- **Animated graphics library** rendered as HTML/CSS/JS scenes (maps, rankings, counters, timelines, documents,
-  satellite map routes with NASA GIBS imagery, 2D "reconstruction" scenes, and more), with visual themes.
-- **Rendering**: scenes drawn in Chromium via Playwright, mixed and encoded with ffmpeg; hardware encoders
-  are used when a self-test passes (Apple VideoToolbox, NVIDIA NVENC, AMD AMF, Intel QSV), otherwise `libx264`.
-- **Film effects**: light leaks, dust, VHS look, aged scenes; optional QR code overlay.
-- **Queue**: one video renders while the next one prepares; renders never overlap (system lock).
-- **Delivery check**: the MP4 is only delivered after verification (resolution, audio, duration vs. narration,
-  first/last frames decode); working files are cleaned up afterwards.
-- **Script writer module** ("Roteiros"): channel profiles, web research, outline, chapters, review, fact
-  verification by a second source, and cultural adaptation to other languages. Finished scripts can be sent
-  straight to the video queue.
-- **Edit styles** (presets) that bundle voice, music, sources, hook type, effects and pacing per channel.
+- **Narração** com Fish Audio (várias chaves em rodízio, vozes clonadas) ou DarkPlanner como alternativa; o tempo de
+  cada palavra guia os cortes e as legendas. Os números são preparados para a fala (regras para pt/es/en).
+- **Detecção automática do idioma** do roteiro (por IA, com uma reserva local).
+- **Plano de edição por IA:** a IA divide o roteiro em blocos e decide, em cada um, filmagem, foto ou gráfico animado,
+  movimento de câmera e texto na tela. Há uma fila de reserva entre vários motores (Codex CLI, Claude CLI, Gemini,
+  Antigravity CLI, DeepSeek); motor sem cota é pulado sozinho.
+- **Busca de mídia:** filmagens do YouTube (`yt-dlp`), fotos reais (Wikimedia Commons, archive.org) e banco grátis
+  (Pexels, Pixabay), com a IA escolhendo as tomadas. As filmagens baixadas são reaproveitadas entre vídeos.
+- **Filtro de segurança** nas fotos de arquivo (lista de palavras em cerca de 25 idiomas + análise visual por IA).
+- **Imagens de IA** só para o que a mídia real não cobre (Google Flow por um perfil do Chrome com login, Codex ou
+  modelos de imagem do Gemini).
+- **Biblioteca de gráficos animados** em HTML/CSS/JS (mapas, rankings, contadores, linhas do tempo, documentos, rotas em
+  satélite com imagens da NASA GIBS, cenas de "reconstrução" em 2D e outros), com temas visuais.
+- **Render:** cenas desenhadas no Chromium via Playwright, mixadas e codificadas com ffmpeg; usa o codificador da placa
+  quando o autoteste passa (Apple VideoToolbox, NVIDIA NVENC, AMD AMF, Intel QSV), senão `libx264`.
+- **Efeitos de filme:** vazamento de luz, poeira, visual VHS, cenas envelhecidas; QR code opcional na tela.
+- **Fila:** um vídeo renderiza enquanto o próximo se prepara; renders nunca se sobrepõem.
+- **Conferência na entrega:** o MP4 só é entregue depois de verificado (resolução, áudio, duração igual à da narração,
+  começo e fim abrem); os arquivos de trabalho são limpos depois.
+- **Gerador de roteiros** ("Roteiros"): perfis de canal, pesquisa na web, plano, capítulos, revisão, conferência de
+  fatos em uma segunda fonte e adaptação cultural para outros idiomas. O roteiro pronto pode ir direto para a fila de vídeo.
+- **Estilos de edição** que juntam voz, música, fontes, tipo de abertura, efeitos e ritmo de cada canal.
 
-Several features are recent and have only been exercised in a few productions or with simulated responses;
-they are marked as experimental in [Roadmap](#roadmap).
+Vários recursos são recentes e só foram usados em poucas produções ou testados com respostas simuladas; eles aparecem
+como experimentais em [Próximos passos](#próximos-passos).
 
-## Tech stack
+## Tecnologias
 
-| Area | Technology |
+| Área | Tecnologia |
 |---|---|
-| Language | Python 3.10+ (developed on 3.12–3.14) |
-| UI | Single-page HTML/JS served by Python's `http.server` (no framework, no build step) |
-| Scene rendering | Playwright + Chromium, HTML/CSS/Canvas, three.js (vendored) |
-| Video/audio | ffmpeg / ffprobe, numpy, scipy, Pillow |
-| Media download | yt-dlp |
-| AI engines | Codex CLI, Claude CLI, Gemini API, Antigravity (agy) CLI, DeepSeek API |
-| TTS | Fish Audio API, DarkPlanner API |
-| Optional | faster-whisper (narration self-review, NVIDIA only), psutil, opencv |
+| Linguagem | Python 3.10+ (desenvolvido no 3.12–3.14) |
+| Tela | Uma página HTML/JS servida pelo `http.server` do Python (sem framework, sem build) |
+| Desenho das cenas | Playwright + Chromium, HTML/CSS/Canvas, three.js (incluído) |
+| Vídeo e áudio | ffmpeg / ffprobe, numpy, scipy, Pillow |
+| Download de mídia | yt-dlp |
+| Motores de IA | Codex CLI, Claude CLI, API do Gemini, Antigravity (agy) CLI, API do DeepSeek |
+| Voz | API do Fish Audio, API do DarkPlanner |
+| Opcional | faster-whisper (revisão da narração, só NVIDIA), psutil, opencv |
 
-## Architecture
+## Arquitetura
 
 ```
- Browser UI (estudio/ui.html)
-        │  HTTP, 127.0.0.1 only
+ Tela no navegador (estudio/ui.html)
+        │  HTTP, só 127.0.0.1
         ▼
- estudio/studio.py ──── queue, styles, keys, delivery (estudio/entrega.py)
-        │  one child process per video
+ estudio/studio.py ──── fila, estilos, chaves, entrega (estudio/entrega.py)
+        │  um processo por vídeo
         ▼
- motor/diretor.py  ──── plan: language, voice, LLM edit plan, media search & selection,
-        │                       AI images, safety filter, pacing rules
+ motor/diretor.py  ──── plano: idioma, voz, plano de edição por IA, busca e escolha de mídia,
+        │                       imagens de IA, filtro de segurança, regras de ritmo
         ▼
- motor/motor.py    ──── render: scenes in Chromium (doc_engine, doc_pecas*), ffmpeg mix/encode
+ motor/motor.py    ──── render: cenas no Chromium (doc_engine, doc_pecas*), mixagem no ffmpeg
         │
         ▼
- output/<video>/<video>.mp4  (+ creditos.txt)
+ output/<vídeo>/<vídeo>.mp4  (+ creditos.txt)
 ```
 
-Key modules:
+Módulos principais:
 
-- `motor/llm.py` — engine queue per task type (text, vision, image) with automatic fallback.
-- `motor/*_esp.py` — one adapter per AI engine (Codex, Claude, Gemini, agy, DeepSeek, Ollama).
-- `motor/fish.py`, `motor/darkplanner.py` — narration providers.
-- `motor/yt_busca.py`, `motor/fontes_reais.py` — media search.
-- `motor/doc_engine.py`, `motor/doc_pecas*.py` — scene and graphics engine.
-- `motor/render_hw.py` — hardware encoder/GPU detection.
-- `motor/trava_render.py`, `motor/processos.py` — render lock and process-tree control.
-- `estudio/roteirista*.py` — script writer module.
+- `motor/llm.py`: fila de motores por tipo de tarefa (texto, visão, imagem) com reserva automática.
+- `motor/*_esp.py`: um adaptador para cada motor de IA (Codex, Claude, Gemini, agy, DeepSeek, Ollama).
+- `motor/fish.py`, `motor/darkplanner.py`: serviços de narração.
+- `motor/yt_busca.py`, `motor/fontes_reais.py`: busca de mídia.
+- `motor/doc_engine.py`, `motor/doc_pecas*.py`: motor de cenas e gráficos.
+- `motor/render_hw.py`: detecção do codificador e da placa de vídeo.
+- `motor/trava_render.py`, `motor/processos.py`: trava do render e controle dos processos.
+- `estudio/roteirista*.py`: gerador de roteiros.
 
-## Requirements
+## Requisitos
 
-- macOS (Apple Silicon tested) or Windows 10/11
+- macOS (testado em Apple Silicon) ou Windows 10/11
 - Python 3.10+, ffmpeg, Node.js, yt-dlp
-- Disk space: the footage library grows quickly (tens of GB with heavy use)
-- Accounts/keys for the services you want to use (all optional, but you need at least one LLM engine
-  and one narration provider for a full video)
+- Espaço em disco: a biblioteca de filmagens cresce rápido (dezenas de GB com uso pesado)
+- Contas e chaves dos serviços que quiser usar (todas opcionais, mas um vídeo completo precisa de pelo menos um motor
+  de IA e um serviço de narração)
 
-## Installation
+## Instalação
 
 ### macOS
 
-Requires [Homebrew](https://brew.sh).
+Precisa do [Homebrew](https://brew.sh).
 
 ```bash
 git clone https://github.com/lucasgreg/docgeral-studio.git
@@ -113,8 +111,8 @@ cd docgeral-studio
 ./INSTALAR.command
 ```
 
-`INSTALAR.command` installs what is missing (`ffmpeg`, `yt-dlp`, `node`, `python@3.12`), creates `.venv`,
-installs `requirements.txt`, installs Playwright's Chromium and runs a system check. Manual equivalent:
+O `INSTALAR.command` instala o que falta (`ffmpeg`, `yt-dlp`, `node`, `python@3.12`), cria o `.venv`, instala o
+`requirements.txt`, instala o Chromium do Playwright e roda uma conferência do computador. O equivalente manual:
 
 ```bash
 python3 -m venv .venv
@@ -125,126 +123,126 @@ python3 -m venv .venv
 
 ### Windows
 
-Run `INSTALAR.bat`. It installs Python 3.12 if needed and then runs `estudio/instalar.py --completo`.
+Rode o `INSTALAR.bat`. Ele instala o Python 3.12, se precisar, e depois roda `estudio/instalar.py --completo`.
 
-> The Windows launchers come from the original Windows version. The macOS changes in this repository
-> have not been re-tested on Windows; please report issues.
+> Os atalhos do Windows vêm da versão original para Windows. As mudanças para Mac deste repositório não foram retestadas
+> no Windows; avise se encontrar problemas.
 
-## Configuration
+## Configuração
 
-1. Start the studio (below) and open **Configurações › Chaves**. Paste the keys you have. Each key is
-   tested against its service when saved and stored only in `dados/chaves.json` (git-ignored).
-2. Log in to the CLI engines you want to use: `codex login`, `claude auth login`, `agy`.
-3. Optional: add Google Flow accounts in **Configurações › Contas do Flow** (a Chrome window opens for you to log in).
-4. Run the check to see what is ready:
+1. Abra o estúdio (abaixo) e vá em **Configurações › Chaves**. Cole as chaves que você tem. Cada chave é testada no
+   serviço ao salvar e fica guardada só em `dados/chaves.json` (fora do Git).
+2. Faça login nos motores de linha de comando que for usar: `codex login`, `claude auth login`, `agy`.
+3. Opcional: adicione contas do Google Flow em **Configurações › Contas do Flow** (abre uma janela do Chrome para o login).
+4. Rode a conferência para ver o que está pronto:
 
 ```bash
 .venv/bin/python estudio/checar.py
 ```
 
-The variable names are listed in [`.env.example`](.env.example). The studio does not read a `.env` file;
-the variables are only needed if you run `motor/diretor.py` directly.
+Os nomes das variáveis estão em [`.env.example`](.env.example). O estúdio não lê um arquivo `.env`; as variáveis só são
+necessárias se você rodar o `motor/diretor.py` direto.
 
-## Running
+## Como abrir
 
-**macOS:** double-click `ABRIR_ESTUDIO.command`, or:
+**macOS:** dois cliques em `ABRIR_ESTUDIO.command`, ou:
 
 ```bash
 .venv/bin/python estudio/studio.py
 ```
 
-**Windows:** double-click `ABRIR_ESTUDIO.bat`, or `python estudio\studio.py`.
+**Windows:** dois cliques em `ABRIR_ESTUDIO.bat`, ou `python estudio\studio.py`.
 
-The UI opens at `http://127.0.0.1:7788` (or the next free port). Only one studio runs per computer;
-starting it again just opens the existing one.
+A tela abre em `http://127.0.0.1:7788` (ou na próxima porta livre). Só um estúdio roda por computador; abrir de novo
+apenas mostra o que já está aberto.
 
-## Usage example
+## Exemplo de uso
 
-1. **Estúdio › Novo vídeo**: paste a script (sample scripts in [`exemplos/`](exemplos)), give it a name,
-   choose an edit style, and start.
-2. Follow progress in **Andamento**. Each video has its working folder in `projetos/<name>/`.
-3. The finished file is written to `output/<name>/<name>.mp4` with a `creditos.txt` listing media sources.
+1. **Estúdio › Novo vídeo:** cole um roteiro (há exemplos em [`exemplos/`](exemplos)), dê um nome, escolha um estilo de
+   edição e comece.
+2. Acompanhe em **Andamento**. Cada vídeo tem a sua pasta de trabalho em `projetos/<nome>/`.
+3. O arquivo pronto sai em `output/<nome>/<nome>.mp4`, com um `creditos.txt` listando as fontes das mídias.
 
-Command-line use of the pipeline (advanced):
+Uso pela linha de comando (avançado):
 
 ```bash
-.venv/bin/python motor/diretor.py exemplos/roteiro_teste_EN.txt --slug moai-test --lang en --rodar --voz <fish_voice_id>
+.venv/bin/python motor/diretor.py exemplos/roteiro_teste_EN.txt --slug moai-test --lang en --rodar --voz <id_da_voz_fish>
 ```
 
-Run `.venv/bin/python motor/diretor.py --help` for all options.
+Rode `.venv/bin/python motor/diretor.py --help` para ver todas as opções.
 
-### Logs when something goes wrong
+### Onde olhar quando algo dá errado
 
-| File | Content |
+| Arquivo | O que tem |
 |---|---|
-| `projetos/<name>/diretor.log` | Planning steps; a `Traceback` here is an error |
-| `projetos/<name>/motor/run.log` | Render progress, GPU/encoder decisions |
-| `projetos/<name>/diretor/_motores.jsonl` | Which AI engine answered each call |
+| `projetos/<nome>/diretor.log` | Etapas do plano; um `Traceback` aqui é um erro |
+| `projetos/<nome>/motor/run.log` | Andamento do render e decisões sobre a placa de vídeo |
+| `projetos/<nome>/diretor/_motores.jsonl` | Qual motor de IA respondeu cada chamada |
 
-## Directory structure
+## Pastas
 
 ```
-estudio/            Local web server, UI, styles, delivery, script writer
-motor/              Pipeline: director, render engine, AI/TTS adapters, media search
-motor/flow_rc/      Google Flow image generation via Chrome
-assets/             Fonts (with licenses), effects, maps, three.js
-exemplos/           Sample scripts
-_originais_windows/ Original Windows versions of files changed for macOS
-INSTALAR.*          Installers (macOS .command / Windows .bat)
-ABRIR_ESTUDIO.*     Launchers
-AGENTE_INSTALACAO.md  Step-by-step install guide (Portuguese) for an AI coding agent
+estudio/            Servidor local, tela, estilos, entrega, gerador de roteiros
+motor/              Produção: diretor, render, adaptadores de IA e voz, busca de mídia
+motor/flow_rc/      Geração de imagens no Google Flow pelo Chrome
+assets/             Fontes (com licenças), efeitos, mapas, three.js
+exemplos/           Roteiros de exemplo
+_originais_windows/ Versões originais (Windows) dos arquivos alterados para o Mac
+INSTALAR.*          Instaladores (.command no macOS / .bat no Windows)
+ABRIR_ESTUDIO.*     Atalhos para abrir
+AGENTE_INSTALACAO.md  Guia de instalação passo a passo para um assistente de IA
 
-Created at runtime (git-ignored): dados/ (keys, settings, logins), projetos/, output/,
-biblioteca/ (footage cache), roteiros/, musicas/
+Criadas durante o uso (fora do Git): dados/ (chaves, ajustes, logins), projetos/, output/,
+biblioteca/ (filmagens baixadas), roteiros/, musicas/
 ```
 
-## Known limitations
+## Limitações conhecidas
 
-- **No automated test suite** yet. `estudio/bateria_titulos.py` is a manual check that calls real LLMs.
-- **UI, logs and many comments are in Portuguese.**
-- **Large modules** (`motor/diretor.py`, `estudio/roteirista_motor.py`) concentrate a lot of logic.
-- **Third-party terms:** downloading from YouTube and automating Google Flow through a browser may conflict
-  with those services' terms of use. You are responsible for how you use them and for the rights to the media
-  in your videos. Each video includes a credits file.
-- **Hardware:** narration self-review needs an NVIDIA GPU; rendering is CPU-bound on machines without a
-  supported encoder.
-- **Not installable as a package**: it runs from the repository folder.
+- **Ainda não há testes automáticos.** O `estudio/bateria_titulos.py` é uma conferência manual que chama IAs de verdade.
+- **Tela, logs e muitos comentários estão em português.**
+- **Módulos grandes** (`motor/diretor.py`, `estudio/roteirista_motor.py`) concentram muita lógica.
+- **Termos de terceiros:** baixar do YouTube e automatizar o Google Flow pelo navegador pode contrariar os termos de uso
+  desses serviços. Você é responsável por como usa e pelos direitos das mídias dos seus vídeos. Cada vídeo sai com um
+  arquivo de créditos.
+- **Computador:** a revisão da narração precisa de placa NVIDIA; sem um codificador compatível, o render usa o processador.
+- **Não é instalável como pacote:** roda a partir da pasta do repositório.
 
-## Roadmap
+## Próximos passos
 
-Experimental (present in code, limited real-world testing):
+Experimental (está no código, com pouco teste real):
 
-- Parallel Google Flow accounts and batched image submission
-- DarkPlanner image generation in assisted mode, and the DarkPlanner website fallback for voice
-- "Art director" custom animated components generated by the LLM (K90)
-- Parallel sub-agent planning for long videos
-- Script writer: narrative fidelity mode, list verification, cultural adaptation
+- Contas do Google Flow em paralelo e envio de imagens em lotes
+- Imagens pelo DarkPlanner em modo assistido e a narração pelo site do DarkPlanner como reserva
+- Componentes animados sob medida criados pela IA ("diretor de arte", K90)
+- Planejamento com subagentes em paralelo em vídeos longos
+- Gerador de roteiros: fidelidade narrativa, verificação de listas, adaptação cultural
 
-Planned:
+Planejado:
 
-- Automated tests for the deterministic parts (number normalization, pacing rules, ffprobe parsing, plan validation)
-- English UI / i18n
-- A `config` layer that documents all `DG_*` environment switches
-- Splitting the largest modules without changing behavior
-- CI (lint + tests) on GitHub Actions
+- Testes automáticos das partes determinísticas (números, ritmo, leitura do ffprobe, conferência do plano)
+- Tela em inglês
+- Documentação de todas as opções `DG_*`
+- Dividir os maiores módulos sem mudar o comportamento
+- Conferência automática (lint + testes) no GitHub Actions
 
-## Reporting problems
+## Relatar problemas
 
-Open an [issue](https://github.com/lucasgreg/docgeral-studio/issues) using the bug template. Attach the relevant
-`diretor.log` / `motor/run.log` excerpt. **Never attach `dados/` or paste API keys.**
-For security issues, see [SECURITY.md](SECURITY.md).
+Abra uma [issue](https://github.com/lucasgreg/docgeral-studio/issues) com o modelo de erro. Anexe o trecho importante do
+`diretor.log` / `motor/run.log`. **Nunca anexe a pasta `dados/` nem cole chaves de API.**
+Para problemas de segurança, veja [SECURITY.md](SECURITY.md).
 
-## Contributing
+## Como contribuir
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Veja [CONTRIBUTING.md](CONTRIBUTING.md) e o [Código de conduta](CODE_OF_CONDUCT.md).
 
-## License
+## Licença
 
-No license has been chosen yet. Until a `LICENSE` file is added, default copyright applies and the code is
-**not** licensed for reuse. Third-party assets keep their own licenses: fonts under the SIL Open Font License
-(`assets/fonts/LICENCAS/`), three.js under MIT.
+Nenhuma licença foi escolhida ainda. Enquanto não houver um arquivo `LICENSE`, valem os direitos autorais padrão e o
+código **não** está liberado para reuso. Os arquivos de terceiros mantêm as próprias licenças: fontes sob a SIL Open Font
+License (`assets/fonts/LICENCAS/`), three.js sob MIT.
 
-## Authorship
+## Autoria
 
-Maintained by [@lucasgreg](https://github.com/lucasgreg). Doc Geral Studio started as a Windows tool shared within
-the Dark Palace creator community; this repository contains the macOS port and the extensions developed on top of it.
+Mantido por [@lucasgreg](https://github.com/lucasgreg). O Doc Geral Studio começou como uma ferramenta para Windows
+compartilhada na comunidade de criadores Dark Palace; este repositório tem a adaptação para Mac e as extensões criadas
+em cima dela.

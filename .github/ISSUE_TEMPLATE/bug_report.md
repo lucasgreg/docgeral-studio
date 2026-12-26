@@ -1,24 +1,24 @@
 ---
-name: Bug report
-about: Something does not work as described
+name: Relatar um erro
+about: Algo não funciona como descrito
 labels: bug
 ---
 
-**What happened**
+**O que aconteceu**
 
-**What you expected**
+**O que você esperava**
 
-**Steps to reproduce**
+**Como reproduzir**
 1.
 2.
 
-**Environment**
-- OS (macOS version / Windows version):
-- Chip / GPU:
-- Python version (`python --version`):
-- Output of `python estudio/checar.py` (it never shows key values):
+**Ambiente**
+- Sistema (versão do macOS / Windows):
+- Chip / placa de vídeo:
+- Versão do Python (`python --version`):
+- Saída de `python estudio/checar.py` (nunca mostra o valor das chaves):
 
 **Logs**
-Relevant lines from `projetos/<name>/diretor.log` and/or `projetos/<name>/motor/run.log`.
+Linhas importantes de `projetos/<nome>/diretor.log` e/ou `projetos/<nome>/motor/run.log`.
 
-> ⚠️ Do not attach the `dados/` folder and do not paste API keys, cookies or account e-mails.
+> ⚠️ Não anexe a pasta `dados/` e não cole chaves de API, cookies ou e-mails de contas.

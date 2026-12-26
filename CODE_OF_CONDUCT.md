@@ -1,34 +1,34 @@
-# Code of Conduct
+# Código de conduta
 
-This project follows the spirit of the [Contributor Covenant](https://www.contributor-covenant.org/version/2/1/code_of_conduct/),
-version 2.1.
+Este projeto segue o espírito do [Contributor Covenant](https://www.contributor-covenant.org/pt-br/version/2/1/code_of_conduct/),
+versão 2.1.
 
-## Our pledge
+## Nosso compromisso
 
-We want participation in this project to be a harassment-free experience for everyone, regardless of age, body size,
-disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education,
-socio-economic status, nationality, personal appearance, race, religion, or sexual identity and orientation.
+Queremos que participar deste projeto seja uma experiência livre de assédio para todas as pessoas, independentemente de
+idade, corpo, deficiência, etnia, características sexuais, identidade e expressão de gênero, nível de experiência,
+escolaridade, condição socioeconômica, nacionalidade, aparência, raça, religião ou orientação sexual.
 
-## Expected behavior
+## O que se espera
 
-- Be respectful and assume good intent.
-- Give and accept constructive feedback.
-- Focus on what is best for the project and its users.
+- Ter respeito e presumir boa intenção.
+- Dar e receber críticas construtivas.
+- Pensar no que é melhor para o projeto e para quem o usa.
 
-## Unacceptable behavior
+## O que não é aceito
 
-- Harassment, insults, or personal or political attacks.
-- Sexualized language or imagery.
-- Publishing others' private information (including API keys or account data) without permission.
-- Any conduct that would be inappropriate in a professional setting.
+- Assédio, insultos ou ataques pessoais ou políticos.
+- Linguagem ou imagens sexualizadas.
+- Publicar informações privadas de outras pessoas (inclusive chaves de API ou dados de contas) sem permissão.
+- Qualquer conduta inadequada em um ambiente profissional.
 
-## Enforcement
+## Aplicação
 
-The maintainer may remove, edit or reject comments, commits, issues and other contributions that do not follow this
-code, and may block contributors who repeatedly do so. Report problems privately to the maintainer
-([@lucasgreg](https://github.com/lucasgreg)) through GitHub. Reports will be handled confidentially.
+O responsável pode remover, editar ou recusar comentários, commits, issues e outras contribuições que não sigam este
+código, e pode bloquear quem repetir a conduta. Relate problemas em particular ao responsável
+([@lucasgreg](https://github.com/lucasgreg)) pelo GitHub. Os relatos são tratados com sigilo.
 
-## Attribution
+## Créditos
 
-Adapted from the Contributor Covenant, version 2.1, available at
-https://www.contributor-covenant.org/version/2/1/code_of_conduct/ (CC BY 4.0).
+Adaptado do Contributor Covenant, versão 2.1, disponível em
+https://www.contributor-covenant.org/pt-br/version/2/1/code_of_conduct/ (CC BY 4.0).

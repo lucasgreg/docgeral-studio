@@ -1,16 +1,16 @@
-## What changed
+## O que mudou
 
-## Why
+## Por quê
 
-## How it was tested
+## Como foi testado
 - [ ] `python -m compileall -q motor estudio`
-- [ ] `node --check` on changed `.js` files
-- [ ] Rendered a short video (describe below), if the plan or render changed
+- [ ] `node --check` nos arquivos `.js` alterados
+- [ ] Renderizei um vídeo curto (descreva abaixo), se o plano ou o render mudaram
 
-OS used for testing:
+Sistema usado no teste:
 
-## Checklist
-- [ ] No keys, tokens, cookies, browser profiles or personal data in the diff
-- [ ] No files from `dados/`, `projetos/`, `output/`, `biblioteca/`, `roteiros/`
-- [ ] Behavior unrelated to this change is unchanged
-- [ ] New assets/media have a redistributable license (source stated)
+## Conferência
+- [ ] Sem chaves, tokens, cookies, perfis de navegador ou dados pessoais nas mudanças
+- [ ] Sem arquivos de `dados/`, `projetos/`, `output/`, `biblioteca/`, `roteiros/`
+- [ ] O que não tem a ver com esta mudança continua igual
+- [ ] Mídias e arquivos novos têm licença que permite redistribuir (fonte informada)

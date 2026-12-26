@@ -1,29 +1,30 @@
-# Security Policy
+# Política de segurança
 
-## Reporting a vulnerability
+## Como avisar uma falha
 
-Please **do not** open a public issue with details of a vulnerability.
+Por favor, **não** abra uma issue pública com os detalhes de uma falha de segurança.
 
-Use GitHub's private reporting: **Security › Report a vulnerability** on this repository.
-If that option is not available, open an issue saying only that you need a private contact, and the maintainer will reach out.
+Use o aviso privado do GitHub: **Security › Report a vulnerability** neste repositório.
+Se essa opção não aparecer, abra uma issue dizendo apenas que precisa de um contato privado, e o responsável vai responder.
 
-Include the affected file(s), how to reproduce, and the impact. You will get an acknowledgement as soon as the
-maintainer can review it; this is a volunteer-maintained project without a guaranteed response time.
+Informe os arquivos afetados, como reproduzir e o impacto. Você recebe a confirmação assim que o responsável puder
+analisar; é um projeto mantido de forma voluntária, sem prazo de resposta garantido.
 
-## Scope and design notes
+## Escopo e como o projeto é protegido
 
-- The studio server listens on `127.0.0.1` only and checks the `Host` header. Exposing it to a network is not supported.
-- API keys are stored locally in `dados/chaves.json` and passed to child processes as environment variables.
-  They must never be logged, written to project folders or committed.
-- `dados/flow_contas/` holds logged-in Chrome profiles (session cookies). Treat that folder like a password store.
-- LLM-generated scene components (K90) are filtered before rendering (no network, storage, timers or external URLs)
-  and run in a headless browser with a restrictive Content Security Policy. Reports of bypasses are in scope.
+- O servidor do estúdio só escuta em `127.0.0.1` e confere o cabeçalho `Host`. Expor o estúdio na rede não é suportado.
+- As chaves de API ficam no seu computador, em `dados/chaves.json`, e vão para os processos filhos como variáveis de
+  ambiente. Elas nunca podem aparecer em log, ser gravadas em pastas de projeto ou enviadas ao Git.
+- `dados/flow_contas/` guarda perfis do Chrome com login (cookies de sessão). Trate essa pasta como um cofre de senhas.
+- Os componentes de cena criados pela IA (K90) são filtrados antes do render (sem rede, armazenamento, timers ou URLs
+  externas) e rodam em um navegador invisível com uma política de segurança de conteúdo restrita. Avisos de como burlar
+  isso fazem parte do escopo.
 
-## If you leak a key
+## Se uma chave vazar
 
-Removing a key from the current code does **not** remove it from Git history. Revoke/rotate the key at the provider
-(Fish Audio, Google AI Studio, DeepSeek, Pexels, Pixabay, DarkPlanner) first, then clean the history.
+Apagar a chave do código atual **não** apaga do histórico do Git. Primeiro revogue ou troque a chave no serviço
+(Fish Audio, Google AI Studio, DeepSeek, Pexels, Pixabay, DarkPlanner) e só depois limpe o histórico.
 
-## Supported versions
+## Versões com suporte
 
-Only the latest commit on `main` receives fixes.
+Só o último commit da `main` recebe correções.
