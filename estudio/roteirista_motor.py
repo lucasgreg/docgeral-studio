@@ -734,7 +734,7 @@ def venda_ok(v):
 COPY_DOR = """LOGICA DA VENDA (obrigatoria, no idioma do canal, falando direto com "voce"):
 1) A copy parte da dor, necessidade ou desejo do PUBLICO da oferta, nao do assunto do video. Escolha UMA necessidade que o roteiro ja despertou naturalmente e que tenha conexao com os beneficios reais da oferta.
 2) Faca a ponte dessa necessidade ate o mecanismo ou beneficio central da oferta PELA FALTA DE UM PLANO SIMPLES, nunca pelo problema nem pelo tema do video. NUNCA diga nem sugira que o metodo resolve suor, cheiro, doenca ou qualquer outro problema do video, e nao atribua ao produto capacidade que ele nao tem.
-3) Cite SO beneficios escritos nos campos da oferta. Nao invente conteudo, resultado, depoimento, escassez ou urgencia.
+3) Cite SO beneficios escritos nos campos da oferta.
 4) Dor, cena e frases novas neste roteiro: nada de modelo repetido."""
 
 
@@ -4035,8 +4035,6 @@ def valida_final(antes, results, chs, itens, facts, contrato, sub_map, venda, re
         marca = r"⟦CTA⟧.*?⟦/CTA⟧"
         if re.findall(marca, ja, re.S) != re.findall(marca, td, re.S):
             blo.append("o trecho de venda mudou depois da revisao")
-        if not re.search(marca, d[-1], re.S):
-            avi.append("a venda principal nao esta marcada no ultimo capitulo")
     for n_, t_ in (sub_map or {}).items():
         q_a, q_d = len(RR.SUB_RX.findall(a[n_ - 1])), len(RR.SUB_RX.findall(d[n_ - 1]))
         if q_d < min(q_a, len(t_)):
@@ -4428,25 +4426,34 @@ def vendas_anteriores(canal_id, n=4):
     return "\n".join("- " + t.replace("\n", " ") for t in achou[:n])
 
 
-CTA_TORTO_RX = re.compile(r"[⟦⟧\[【]+\s*(/?)\s*CTA\s*[⟦⟧\]】]+")
+def nome_produto(v):
+    """"Metoda Kirei: 30 dni..." -> "Metoda Kirei"."""
+    return re.split(r"[:(|\u2013\u2014]| - ", str((v or {}).get("produto") or ""))[0].strip()
 
 
-def conserta_cta(t):
-    """Poe os marcadores de venda no formato certo; um marcador sem par e apagado."""
-    t = CTA_TORTO_RX.sub(lambda m: f"⟦{m.group(1)}CTA⟧", t)
-    if t.count("⟦CTA⟧") != t.count("⟦/CTA⟧"):
-        t = t.replace("⟦CTA⟧", "").replace("⟦/CTA⟧", "")
-    return t
+def tira_venda(txt, nome):
+    """30/dez: capitulo nao vende. Apaga marcadores soltos e as frases que citam o produto. -> (texto, quantas frases)"""
+    txt = re.sub(r"[\u27e6\u27e7]\s*/?\s*(?:CTA)?\s*[\u27e6\u27e7]?|\[/?CTA\]", "", txt)
+    if len(nome) < 6:
+        return txt, 0
+    pars, fora = [], 0
+    for par in re.split(r"\n\s*\n", txt):
+        frases = re.split(r"(?<=[.!?\u2026])\s+", par.strip())
+        ficam = [f for f in frases if nome.lower() not in f.lower()]
+        fora += len(frases) - len(ficam)
+        if ficam and ficam[0]:
+            pars.append(" ".join(ficam))
+    return "\n\n".join(pars), fora
 
 
-
-def posiciona_vendas(results, n, sub_rx):
+def posiciona_vendas(results, n, sub_rx, onde="meio_fim"):
     """29/dez (pedido do dono): venda curta perto de 30% e a principal perto de 70% das palavras, sorteado a cada
-    roteiro. Sem IA: tira os trechos marcados e poe de volta no fim de paragrafo (ou de frase) mais proximo, longe
-    do pedido de inscricao. Devolve as posicoes (%) ou None se nao houver exatamente 2 vendas."""
+    roteiro (uma venda so = a principal, perto de 70%; onde="fim" = antes do ultimo paragrafo). Sem IA: tira os
+    trechos marcados e poe no fim de paragrafo (ou de frase) mais proximo, longe do pedido de inscricao.
+    Devolve as posicoes (%) ou None se nao achou lugar (ai os textos ficam onde estavam)."""
     rx = re.compile(r"⟦CTA⟧.*?⟦/CTA⟧", re.S)
     blocos = [m for i in range(n) for m in rx.findall(results[i])]
-    if len(blocos) != 2:
+    if len(blocos) not in (1, 2):
         return None
     blocos.sort(key=lambda b: len(b.split()))           # a curta vai primeiro
     pars = [[x.strip() for x in re.split(r"\n\s*\n", rx.sub("", results[i])) if x.strip()] for i in range(n)]
@@ -4463,8 +4470,16 @@ def posiciona_vendas(results, n, sub_rx):
                 if (fim and (i, k) == ultimo) or any(sub_rx.search(x) for x in perto):
                     continue
                 cand.append((antes / total, i, k, j, fim))
+    if onde == "fim":
+        for i in range(n):
+            results[i] = "\n\n".join(pars[i])
+        fim_ = pars[n - 1][:]
+        fim_.insert(max(len(fim_) - 1, 0), blocos[-1])
+        results[n - 1] = "\n\n".join(fim_)
+        return [round(100 * (total - len(pars[n - 1][-1].split())) / total)]
+    alvos = [random.uniform(.25, .35), random.uniform(.65, .75)][-len(blocos):]
     escolhidos, piso = [], 0.0
-    for alvo in (random.uniform(.25, .35), random.uniform(.65, .75)):
+    for alvo in alvos:
         livres = [x for x in cand if x[0] > piso]
         if not livres:
             return None
@@ -4498,7 +4513,7 @@ def generate(job, cfg):
     per = round(total / n)
     bps = job.get("blueprints") or []
     venda = job.get("venda") if venda_ok(job.get("venda")) else None          # padrao: SEM venda
-    ctx = profile_block(p, bps, venda) + "\n\n" + blueprint_block(bps, bool(venda))
+    ctx = profile_block(p, bps, None) + "\n\n" + blueprint_block(bps)
     cta_conf = job.get("cta_config") or {}
     sub_on = bool(cta_conf.get("cta_agressiva") or cta_conf.get("qr_ativo"))     # 23/nov: CTA de inscricao forte, ligada ao titulo
     qr_on = bool(cta_conf.get("qr_ativo"))
@@ -4764,14 +4779,14 @@ DURACAO MAXIMA: {total} palavras narradas (se a ficha sustenta menos, planeje me
 Crie o PLANO COMPLETO do roteiro com EXATAMENTE {n} capitulos (ate {per} palavras cada; menos onde a ficha nao sustentar). Pense como estrategista de retencao: cada curiosidade aberta precisa de recompensa.
 {FID_PLANO if fid else ''}
 Se ha adaptacao de outra cultura, crie o mapa de adaptacao (original -> equivalente na cultura-alvo).
-{('VENDA ATIVADA: inclua no JSON o campo "ctas" com as chamadas de venda e em que capitulo entram. Posicao: ' + ('so no ultimo capitulo (tipo principal)' if venda.get('onde') == 'fim' else 'uma insercao curta perto de 30% do video (tipo ponte) e a principal perto de 70%') + f'; no maximo {min(2, int(venda.get("n_ctas") or 2))} no total. Em "objetivo", diga qual necessidade do PUBLICO DA OFERTA o roteiro ja despertou ali (so a necessidade, em 1 frase; a ficha do produto e as regras da venda o escritor ja tem).') if venda else ''}
+
 {'Em cada capitulo, liste em "facts" os IDs (ex.: "F3") dos fatos da ficha que ele vai usar (cada fato em um capitulo so). Cada capitulo so recebera os fatos que voce listar.' if facts else ''}
 
 Responda SOMENTE com JSON:
 {{"title_promise": "cada promessa do titulo e COMO ela e cumprida (com o fato); nunca o que nao sera entregue",
  "hook": {{"idea": "a abertura de 30s; e o unico lugar onde ela e descrita"}},
  {'"winning_formula": ["..."], ' if original else ''} {SUB_PLANO if sub_on else ''}"adaptation_map": [{{"original": "...", "adapted": "..."}}],
- {'"ctas": [{"chapter": 3, "tipo": "ponte|principal", "objetivo": "o que essa chamada faz"}],' if venda else ''}
+ 
  "chapters": [{{"n": 1, "items": [], "title": "nome interno", "job": "funcao narrativa", "beats": ["batidas em ordem; so o que e NOVO neste capitulo"], "facts": ["F1"],
    "rehook_end": "como passa para o proximo, sem entregar a resposta (vazio se nao precisar)", "words": {per}}}]}}"""
     if v2:
@@ -4868,39 +4883,16 @@ Responda SOMENTE com JSON:
         if len(so_dele) >= 3:
             c_["facts"] = so_dele
         usados.update(c_.get("facts") or [])
-    cta_map = {}
-    if venda:
-        for c_ in plan.get("ctas") or []:
-            try:
-                n_ = int(c_.get("chapter"))
-                if 1 <= n_ <= len(chs):
-                    cta_map[n_] = {"tipo": "principal" if str(c_.get("tipo")) == "principal" else "ponte", "objetivo": str(c_.get("objetivo") or "")}
-            except (TypeError, ValueError):
-                pass
-        obj = {v["tipo"]: v["objetivo"] for v in cta_map.values() if v["objetivo"]}
-        principal = {"tipo": "principal", "objetivo": obj.get("principal") or "convidar para a oferta e dizer como acessar"}
-        ponte = {"tipo": "ponte", "objetivo": obj.get("ponte") or "ponte suave para a oferta, ligada ao ponto da historia"}
-        if venda.get("onde") == "fim" or not chs:
-            cta_map = {len(chs): principal}
-        else:                                           # 29/dez: ~30% e ~70% (o ajuste fino e feito no texto pronto)
-            pesos = [c_.get("words") or per for c_ in chs]
-            def cap_em(fr):
-                soma = 0
-                for k_, w_ in enumerate(pesos, 1):
-                    soma += w_
-                    if soma >= fr * sum(pesos):
-                        return k_
-                return len(chs)
-            a_, b_ = cap_em(.30), cap_em(.70)
-            if a_ == b_ and len(chs) > 1:
-                a_, b_ = (b_ - 1, b_) if b_ > 1 else (1, 2)
-            cta_map = {a_: ponte, b_: principal} if min(2, int(venda.get("n_ctas") or 2)) > 1 and a_ != b_ else {b_: principal}
-        plan["ctas"] = [{"chapter": k, **v} for k, v in sorted(cta_map.items())]
     sub_map = {}                                       # capitulo -> [intensidades das CTAs de inscricao nele]
-    if venda and chs:                                  # com venda: UM pedido de inscricao, num capitulo sem venda
-        livres = [k for k in range(1, len(chs) + 1) if k not in cta_map]
-        depois = [k for k in livres if k > 1]           # 23/dez: nunca no capitulo do hook se houver outro livre
-        sub_map = {(depois[-1] if depois else (livres[-1] if livres else len(chs))): ["media"]}
+    if venda and chs:                                  # com venda: UM pedido de inscricao, perto do meio
+        pesos = [c_.get("words") or per for c_ in chs]
+        soma, k_ = 0, len(chs)
+        for n_, w_ in enumerate(pesos, 1):
+            soma += w_
+            if soma >= .5 * sum(pesos):
+                k_ = n_
+                break
+        sub_map = {max(k_, min(2, len(chs))): ["media"]}   # nunca no capitulo do hook
         log(f"CTA de inscrição: 1 só (vídeo com venda), no capítulo {next(iter(sub_map))}")
     elif sub_on and chs:
         # 25/dez: sem cota por tamanho (gerava repeticao). O diretor escolhe os momentos; a final e garantida.
@@ -4921,7 +4913,7 @@ Responda SOMENTE com JSON:
     # 11/dez: capitulo ENXUTO: em vez da estrutura mestre crua (10-25 mil caracteres), a direcao ja resolvida pelo diretor + o mapa
     enxuto = v2 and str(plan.get("direcao") or "").strip() and os.environ.get("DG_ROT_CTX_ENXUTO", "1") != "0"
     if enxuto:
-        ctx_cap = ((FIDELIDADE + "\n") if fid else "") + HIERARQUIA + "\n\n" + profile_block(p, bps, venda) + "\n\n" + cbloco + \
+        ctx_cap = ((FIDELIDADE + "\n") if fid else "") + HIERARQUIA + "\n\n" + profile_block(p, bps, None) + "\n\n" + cbloco + \
             (("\n\n" + PERSPECTIVA) if info_lista.get("perspectiva") else "") + \
             "\n\nDIRECAO CRIATIVA DESTE VIDEO (voz e tom; siga-a):\n" + str(plan["direcao"]).strip()
         log(f"capítulos com direção consolidada ({len(ctx_cap)} caracteres de contexto, antes {len(ctx)})")
@@ -4971,26 +4963,10 @@ Responda SOMENTE com JSON:
 
     vendas_antes = vendas_anteriores(p.get("id")) if venda else ""
 
-    def cta_instr(n_):
-        if not venda:
+    def cta_instr(n_):                                  # 30/dez: capitulo nunca vende (um dono so: "escreve_venda")
+        if not venda or n_ in sub_map:
             return ""
-        sem_insc = "" if n_ in sub_map else "PROIBIDO neste capitulo pedir inscricao (o unico pedido do video fica em outro capitulo), mesmo que as regras do canal mandem.\n"
-        if n_ not in cta_map:
-            return sem_insc + "Este capitulo NAO tem venda: nao cite o produto."
-        t_ = cta_map[n_]
-        if t_["tipo"] == "principal":
-            lugar = ("DEPOIS do fecho do conteudo e ANTES da despedida." if venda.get("onde") == "fim" else
-                     "NO MEIO do conteudo (perto de 70% do video), logo depois de entregar algo util. O video CONTINUA depois: "
-                     "sem despedida, sem resumo do video, e volte ao conteudo com um gancho.")
-            onde = (f"VENDA PRINCIPAL NESTE CAPITULO: um trecho de 90 a 130 palavras, {lugar} "
-                    "E o unico lugar do video com a ficha do produto (paginas, formato, garantia) e diz como acessar.")
-        else:
-            onde = ("VENDA CURTA NESTE CAPITULO (perto de 30% do video): um trecho de NO MAXIMO 40 palavras, logo apos um momento de identificacao e depois de entregar algo util. "
-                    "Sem ficha do produto (nada de paginas, formato, preco ou garantia). Logo depois dele, volte ao conteudo com um gancho para o que vem a seguir.")
-        return (sem_insc + onde + f" Necessidade do publico: {t_['objetivo']}. Siga a LOGICA DA VENDA. "
-                "Envolva exatamente esse trecho com os marcadores ⟦CTA⟧ e ⟦/CTA⟧ (eles serao removidos da narracao). Dentro deles vai SO a venda. "
-                "Numeros da OFERTA sao copiados exatamente como estao."
-                + (("\nCOPIAS JA USADAS EM OUTROS VIDEOS DO CANAL (nao repita a dor, a cena nem as frases):\n" + vendas_antes) if vendas_antes else ""))
+        return "PROIBIDO neste capitulo pedir inscricao (o unico pedido do video fica em outro capitulo), mesmo que as regras do canal mandem."
 
     SUB_RX = re.compile(r"subscri|inscre|inscri[tz]|abonn|abonni|abbon|suscri|iscriv|zasubskry|subskry|prenumer|abonera|tilmeld|abone|"
                         r"odebírej|odebirej|(?:se|te) k odb[ěe]ru|odb[ěe]ru? (?:tohoto |našeho |nášho )?kan|dejte odb[ěe]r|(?:dej|dát|dáte) odb[ěe]r|odb[ěe]r (?:na )?kan[aá]l|odoberaj|feliratkoz|tilaa|εγγρα|abonuo|pretplat|претплат|"
@@ -5057,12 +5033,6 @@ PROIBIDO: dizer QUANDO sai video (dia, data, "esta semana", "toda semana", "em b
                 "Apresente CADA um com o NOME EXATO e a sua posicao na contagem do video; um item por vez, nunca juntando dois; use SO os fatos da ficha para cada item; "
                 "nao trate como item da lista nenhum outro lugar/coisa.")
 
-    def recap_instr(c):
-        if c is not chs[-1]:
-            return ""
-        return ("NO FECHO: acrescente um sentido novo ao que foi visto (relacao, contraste, consequencia). Nao liste de novo os itens, "
-                "nem repita fichas de numeros. Um unico fecho: depois dele so vem o pedido de inscricao/venda, curto.")
-
     def orig_block(idx):
         if not orig_chunks:
             return ""
@@ -5101,7 +5071,7 @@ Batidas (em ordem): {json.dumps(beats_sem_secoes(c.get('beats'), first and (plan
 {v2c}
 {orig_block(idx)}
 {'ESTE E O CAPITULO DE ABERTURA: comece pela ABERTURA acima, dita uma unica vez e sem saudacao; depois entre direto no primeiro assunto.' if first else 'Continue direto, sem recapitular nem cumprimentar.'}
-{('ESTE E O ULTIMO CAPITULO: um unico fecho do conteudo, sem relistar itens nem numeros, depois a venda principal e so entao a despedida.' if venda and venda.get("onde") == "fim" else 'ESTE E O ULTIMO CAPITULO: um unico fecho, sem relistar itens nem numeros e sem causa ou consequencia que a ficha nao diga.') if last else 'Nao conclua o video.'}
+{'ESTE E O ULTIMO CAPITULO: um unico fecho, sem relistar itens nem numeros e sem causa ou consequencia que a ficha nao diga.' if last else 'Nao conclua o video.'}
 {cta_instr(c['n'])}
 {sub_instr(c['n'])}
 {itens_instr(c)}
@@ -5123,9 +5093,8 @@ Nunca escreva rótulos ("Rehook", "Teste:", "Nota:", "Confissão"). Escreva apen
                       ('Passagem para o proximo (uma frase, uma vez): ' + str(c['rehook_end'])) if c.get('rehook_end') and not last else '',
                       ("FATOS DESTE CAPITULO:\n" + chapter_facts(c)) if facts else '',
                       orig_block(i),
-                      (('ESTE E O ULTIMO CAPITULO: um unico fecho do conteudo, sem relistar itens nem numeros, depois a venda principal e so entao a despedida.' if venda and venda.get("onde") == "fim" else
-                        'ESTE E O ULTIMO CAPITULO: um unico fecho, sem relistar itens nem numeros e sem causa ou consequencia que a ficha nao diga.') if last else ''),
-                      cta_instr(c['n']).split("\n", 1)[-1] if c['n'] in cta_map and c['n'] not in sub_map else (cta_instr(c['n']) if c['n'] in cta_map else ''), sub_instr(c['n']) if c['n'] in sub_map else '', itens_instr(c),
+                      ('ESTE E O ULTIMO CAPITULO: um unico fecho, sem relistar itens nem numeros e sem causa ou consequencia que a ficha nao diga.' if last else ''),
+                      cta_instr(c['n']), sub_instr(c['n']) if c['n'] in sub_map else '', itens_instr(c),
                       f"TAMANHO: cerca de {c.get('words', per)} palavras."]
             blocos.append("\n".join(x for x in linhas if x))
         legenda = ("\nUSO DOS FATOS:\n" + USO_FATOS) if facts else ""
@@ -5137,7 +5106,7 @@ ABERTURA DO VIDEO (primeiros 30 s): {(plan.get('hook') or {}).get('idea', '')}
 {ganchos_instr({})}
 
 ESCREVA O ROTEIRO INTEIRO, do comeco ao fim, como UM texto continuo.
-Pedido de inscricao e venda SO nos capitulos que trouxerem a instrucao; nos outros, nada disso, mesmo que as regras do canal mandem.
+Pedido de inscricao SO nos capitulos que trouxerem a instrucao; nos outros, nada disso, mesmo que as regras do canal mandem.
 Comece pela ABERTURA, dita uma unica vez e sem saudacao. Nao conclua o video antes do ultimo capitulo.
 FORMATO: antes de cada capitulo, sozinha numa linha, a marca ===CAP n=== (n = numero do capitulo). Depois do ultimo, sozinha numa linha, ===FIM===.
 Fora essas marcas, escreva apenas a narracao, sem titulos nem rotulos.
@@ -5356,26 +5325,6 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                 except Exception as e:             # noqa: BLE001
                     log(f"capítulo {n_}: reescrita falhou ({str(e)[:80]})")
 
-    for i in list(results):                            # marcador de venda escrito torto (⟧/CTA⟧) iria para a narracao
-        results[i] = conserta_cta(results[i])
-
-    for n_ in sorted(cta_map):                         # venda prevista que o texto nao trouxe: escreve so o trecho
-        i_ = n_ - 1
-        if not (0 <= i_ < len(chs)) or "⟦CTA⟧" in results.get(i_, ""):
-            continue
-        log(f"capítulo {n_}: faltou a venda — escrevendo o trecho")
-        try:
-            t_ = call("draft", CRAFT, f"{ctx_cap}\nTITULO: {title}\nCAPITULO JA ESCRITO:\n{results[i_]}\n\nEscreva SOMENTE o trecho de venda que "
-                      f"faltou, para entrar no fim dele:\n{cta_instr(n_)}", cfg, "draft", log)
-            m = re.search(r"⟦CTA⟧.*?⟦/CTA⟧", conserta_cta(t_), re.S)
-            if not m:
-                raise RuntimeError("veio sem os marcadores")
-            pars = results[i_].strip().split("\n\n")
-            pars.insert(len(pars) - 1 if i_ == len(chs) - 1 and len(pars) > 1 else len(pars), m.group(0))
-            results[i_] = "\n\n".join(pars)
-        except Exception as e:                 # noqa: BLE001
-            log(f"ATENÇÃO: capítulo {n_} ficou sem a venda ({str(e)[:80]})")
-
     aud_glob = {"rodou": False, "motivo": "desligada (DG_ROT_AUDITORIA)"}
     if os.environ.get("DG_ROT_AUDITORIA", "0" if rapido() else "1") == "1" and chs:
         stage("auditoria criativa")
@@ -5459,27 +5408,6 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                 log("conferência de dados: tudo rastreável na ficha")
         except Exception as e:                        # noqa: BLE001 - nunca derruba o roteiro
             log(f"conferência de dados falhou ({type(e).__name__}: {str(e)[:100]}) — segue sem ela")
-    if venda:                                          # tamanho das insercoes: reescreve SO o trecho fora do limite
-        for i in sorted(results):
-            m_ = re.search(r"⟦CTA⟧(.*?)⟦/CTA⟧", results[i], re.S)
-            if not m_:
-                continue
-            principal = (cta_map.get(i + 1) or {}).get("tipo") == "principal"
-            nw = len(m_.group(1).split())
-            if (80 <= nw <= 145) if principal else (nw <= 48):
-                continue
-            meta = "entre 90 e 130 palavras" if principal else "no maximo 40 palavras, sem paginas, formato, preco ou garantia"
-            try:
-                novo = call("draft", CRAFT, f"Reescreva este trecho de venda em {p.get('language')} com {meta}. Nao acrescente informacao. "
-                            f"Responda so com o trecho.\n\n{m_.group(1).strip()}", cfg, "draft", log).strip().strip('"')
-                novo = re.sub(r"⟦/?CTA⟧", "", novo).strip()
-                if novo and ((80 <= len(novo.split()) <= 145) if principal else (len(novo.split()) <= 48)):
-                    results[i] = results[i][:m_.start(1)] + novo + results[i][m_.end(1):]
-                else:
-                    log(f"atenção: a venda do capítulo {i + 1} ficou com {nw} palavras (confira)")
-            except Exception as e:                     # noqa: BLE001
-                log(f"atenção: venda do capítulo {i + 1} com {nw} palavras, não reescrevi ({str(e)[:60]})")
-
     if venda and sub_map:                              # um pedido de inscricao so: tira o que a IA pos em outro capitulo
         for i in sorted(results):
             if i + 1 in sub_map:
@@ -5490,9 +5418,45 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                 results[i] = "".join(x for k, x in enumerate(frases) if k not in fora and k - 1 not in fora)
                 log(f"capítulo {i + 1}: tirei {len(fora)} frase(s) de inscrição a mais")
 
-    if venda and venda.get("onde") != "fim":
-        pos = posiciona_vendas(results, len(chs), SUB_RX)
-        log(f"venda posicionada em ~{pos[0]}% e ~{pos[1]}% do roteiro" if pos else "atenção: não reposicionei a venda (confira o ctas.md)")
+    if venda and chs:                                  # 30/dez: um dono so para a venda (ver CLAUDE.md)
+        stage("venda")
+        nome = nome_produto(venda)
+        for i in sorted(results):
+            results[i], fora = tira_venda(results[i], nome)
+            if fora:
+                log(f"capítulo {i + 1}: tirei {fora} frase(s) sobre o produto (a venda é escrita à parte)")
+        corpo = "\n\n".join(results[i] for i in range(len(chs)))
+        antes_ = vendas_anteriores(p.get("id"))
+        tecnica = json.dumps([b.get("sales") for b in bps if b.get("sales")], ensure_ascii=False) if bps else ""
+        curta = ("VENDA CURTA: NO MAXIMO 40 palavras, sem ficha do produto (nada de paginas, formato, preco ou garantia).", 0, 48)
+        principal = ("VENDA PRINCIPAL: 90 a 130 palavras, com a ficha do produto e como acessar.", 80, 145)
+        pedidos = [principal] if venda.get("onde") == "fim" or min(2, int(venda.get("n_ctas") or 2)) < 2 else [curta, principal]
+        feitas = []
+        for regra, mini, maxi in pedidos:
+            pr = (f"{profile_block(p, [], venda)}\nTITULO: {title}\nROTEIRO QUE O PUBLICO OUVE:\n\"\"\"\n{corpo}\n\"\"\"\n"
+                  + (f"TECNICA DE VENDA DAS REFERENCIAS (so a tecnica, nunca a posicao): {tecnica}\n" if len(tecnica) > 2 else "")
+                  + (f"COPIAS DE OUTROS VIDEOS DO CANAL (nao repita a dor, a cena nem as frases):\n{antes_}\n" if antes_ else "")
+                  + (f"TRECHO DE VENDA JA ESCRITO NESTE VIDEO (use outra necessidade e outras frases): {feitas[0]}\n" if feitas else "")
+                  + f"\nEscreva SOMENTE um trecho de venda ({regra}) Ele sera colocado entre dois paragrafos do meio do video: "
+                  "sem despedida, sem resumo, sem anunciar o que vem depois. Numeros da OFERTA sao copiados exatamente como estao. "
+                  "Responda so com o texto a ser narrado.")
+            texto = ""
+            for tentativa in (1, 2):
+                r = call("draft", CRAFT, pr, cfg, "draft", log).strip().strip('"')
+                r = re.sub(r"[\u27e6\u27e7]\s*/?\s*(?:CTA)?\s*[\u27e6\u27e7]?|\[/?CTA\]", "", r)
+                texto = " ".join(r.split())
+                if mini <= len(texto.split()) <= maxi:
+                    break
+                pr += f"\nSua resposta anterior tinha {len(texto.split())} palavras. Respeite o tamanho pedido."
+            if not texto:
+                raise RuntimeError("a venda nao foi escrita (IA sem resposta): gere o roteiro de novo")
+            if not mini <= len(texto.split()) <= maxi:
+                log(f"atenção: um trecho de venda ficou com {len(texto.split())} palavras (confira)")
+            feitas.append(texto)
+        for k, t_ in enumerate(feitas):
+            results[len(chs) - 1 if k else 0] += f"\n\n⟦CTA⟧{t_}⟦/CTA⟧"
+        pos = posiciona_vendas(results, len(chs), SUB_RX, venda.get("onde"))
+        log("venda posicionada em ~" + "% e ~".join(map(str, pos)) + "% do roteiro" if pos else "atenção: não reposicionei a venda (confira o ctas.md)")
     antes_rev = {i: results[i] for i in range(len(chs))}
     rep = None                  # 26/dez (pedido do dono): revisao por IA desligada (gastava mais Claude que o plano); DG_ROT_ENXUGA=1 religa
     if os.environ.get("DG_ROT_ENXUGA") == "1" and chs:
