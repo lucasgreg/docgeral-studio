@@ -749,7 +749,7 @@ def venda_block(v):
     s += "\n".join(f"- {lab}: {v[k]}" for k, lab in campos if (v.get(k) or "").strip())
     s += f"\n- TOM DA VENDA: {'suave (curiosidade e convite natural, sem pressao)' if v.get('tom') == 'suave' else 'direto (convite claro e objetivo)'}"
     s += "\n" + COPY_DOR
-    s += "\nREGRAS: CTA transparente (o espectador sabe que e uma oferta), integrada a historia e coerente com o tema; nada de promessa de ganho, cura ou resultado garantido."
+    s += "\nREGRAS: CTA transparente (o espectador sabe que e uma oferta); nada de promessa de ganho, cura ou resultado garantido."
     return s
 
 
@@ -807,19 +807,29 @@ def profile_block(p, bps=None, venda=None):
     return "\n".join(lines)
 
 
+# 30/dez: a estrutura tirada das referencias trazia "CTA de produto em 36-40%", "pedido de inscricao em 75%"...:
+# posicao de CTA tem um dono so (o estudio), entao esses momentos saem antes de qualquer IA ler.
+CTA_ESTRUTURA_RX = re.compile(r"(?i)\bCTAs?\b|inscri[cç]|inscrev|subscri|suscri|pivot comercial|oferta (?:de produto|comercial)|insere (?:a )?oferta")
+
+
+def sem_cta(x):
+    """Tira momentos de CTA/inscricao/venda de uma estrutura de referencia (item de lista sai inteiro; texto perde a oracao)."""
+    if isinstance(x, dict):
+        return {k: sem_cta(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [sem_cta(v) for v in x if not CTA_ESTRUTURA_RX.search(json.dumps(v, ensure_ascii=False))]
+    if isinstance(x, str) and CTA_ESTRUTURA_RX.search(x):
+        return " ".join(o for o in re.split(r"(?<=[.;,])\s+", x) if not CTA_ESTRUTURA_RX.search(o))
+    return x
+
+
 def blueprint_block(bps, venda=False):
     if not bps:
         return ""
     s = "BLUEPRINT ESTRUTURAL (padroes de retencao extraidos de videos de referencia que funcionam; aplique os PRINCIPIOS e crie estrutura PROPRIA, nunca imite cena, ordem de exemplos ou frases):\n"
-    for b in bps:
-        d = {k: v for k, v in b.items() if k not in ("id", "name", "sources", "motor", "motor_rank")}
-        if not venda:
-            d.pop("sales", None)            # padrao: a venda da referencia NUNCA entra
-        else:
-            d["sales"] = b.get("sales") or {}
-        s += json.dumps(d, ensure_ascii=False) + "\n"
-    if venda:
-        s += "(O campo 'sales' mostra COMO a referencia constroi a venda: use a tecnica e o posicionamento, adaptados a OFERTA acima.)\n"
+    for b in bps:                              # a venda da referencia NUNCA entra aqui ("venda" so existe por copias antigas do codigo)
+        d = {k: v for k, v in b.items() if k not in ("id", "name", "sources", "motor", "motor_rank", "sales")}
+        s += json.dumps(sem_cta(d), ensure_ascii=False) + "\n"
     return s
 
 
@@ -4447,8 +4457,8 @@ def tira_venda(txt, nome):
 
 
 def posiciona_vendas(results, n, sub_rx, onde="meio_fim"):
-    """29/dez (pedido do dono): venda curta perto de 30% e a principal perto de 70% das palavras, sorteado a cada
-    roteiro (uma venda so = a principal, perto de 70%; onde="fim" = antes do ultimo paragrafo). Sem IA: tira os
+    """Pedido do dono: a venda curta num ponto entre 23% e 40% das palavras e a principal entre 63% e 80% (mais para o
+    fim), sorteados a cada roteiro para nao virar molde (uma venda so = a principal; onde="fim" = antes do ultimo paragrafo). Sem IA: tira os
     trechos marcados e poe no fim de paragrafo (ou de frase) mais proximo, longe do pedido de inscricao.
     Devolve as posicoes (%) ou None se nao achou lugar (ai os textos ficam onde estavam)."""
     rx = re.compile(r"⟦CTA⟧.*?⟦/CTA⟧", re.S)
@@ -4477,7 +4487,7 @@ def posiciona_vendas(results, n, sub_rx, onde="meio_fim"):
         fim_.insert(max(len(fim_) - 1, 0), blocos[-1])
         results[n - 1] = "\n\n".join(fim_)
         return [round(100 * (total - len(pars[n - 1][-1].split())) / total)]
-    alvos = [random.uniform(.25, .35), random.uniform(.65, .75)][-len(blocos):]
+    alvos = [random.uniform(.23, .40), random.uniform(.63, .80)][-len(blocos):]
     escolhidos, piso = [], 0.0
     for alvo in alvos:
         livres = [x for x in cand if x[0] > piso]
@@ -4785,7 +4795,7 @@ Se ha adaptacao de outra cultura, crie o mapa de adaptacao (original -> equivale
 Responda SOMENTE com JSON:
 {{"title_promise": "cada promessa do titulo e COMO ela e cumprida (com o fato); nunca o que nao sera entregue",
  "hook": {{"idea": "a abertura de 30s; e o unico lugar onde ela e descrita"}},
- {'"winning_formula": ["..."], ' if original else ''} {SUB_PLANO if sub_on else ''}"adaptation_map": [{{"original": "...", "adapted": "..."}}],
+ {'"winning_formula": ["..."], ' if original else ''} {SUB_PLANO if sub_on and not venda else ''}"adaptation_map": [{{"original": "...", "adapted": "..."}}],
  
  "chapters": [{{"n": 1, "items": [], "title": "nome interno", "job": "funcao narrativa", "beats": ["batidas em ordem; so o que e NOVO neste capitulo"], "facts": ["F1"],
    "rehook_end": "como passa para o proximo, sem entregar a resposta (vazio se nao precisar)", "words": {per}}}]}}"""
