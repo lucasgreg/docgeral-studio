@@ -22,6 +22,7 @@ REGRAS = (                                             # (nivel, titulo, padrao 
     ("aviso", "Imagens trocadas no render: confira o vídeo", r"imagem\(ns\) faltaram"),
     ("aviso", "O envio automático ao Dark Planner não funcionou", r"DarkPlanner automático(?: indisponível|: o app)"),
     ("aviso", "Download do YouTube falhou", r"download falhou|vídeo \S+: \w+ — pulado"),
+    ("aviso", "O Wikimedia estava ocupado: menos fotos reais, mais imagens de IA", r"Wikimedia ocupado"),
     ("info", "Um vídeo baixado não pôde ser analisado (o resto segue)", r"tomadas \S+: .*vídeo pulado"),
     ("aviso", "Pouca imagem real da pessoa do título: os espectadores vão notar", r"pouca imagem real da pessoa"),
     ("aviso", "Pouca filmagem real do que o título promete (os vídeos baixaram, mas poucos mostram o lugar)", r"pouca filmagem real"),

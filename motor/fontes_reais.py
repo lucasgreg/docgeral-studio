@@ -61,13 +61,49 @@ def _limpa_html(s):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", s or "")).strip()
 
 
+# 28/dez: o Commons responde "busca ocupada" como um JSON comum com "error": era lido como "nao ha fotos" e o video
+# inteiro virava imagem de IA, sem aviso.
+FALHAS = [0]                    # buscas que ficaram sem resposta neste processo (o diretor avisa)
+_SEM_ESPERA = [0.0]             # depois de uma falha, por 2 min as proximas nao esperam (nunca arrasta o video)
+
+
+class Ocupado(Exception):
+    pass
+
+
+def _commons_api(params):
+    import time
+    esperas = [] if time.time() < _SEM_ESPERA[0] else [4, 10]
+    while True:
+        d = _get(COMMONS, params)
+        codigo = str((d.get("error") or {}).get("code") or "")
+        if not re.search(r"busy|ratelimit|maxlag|timeout", codigo):
+            return d
+        if not esperas:
+            _SEM_ESPERA[0] = time.time() + 120
+            FALHAS[0] += 1
+            raise Ocupado(codigo)
+        time.sleep(esperas.pop(0))
+
+
+ENFEITE = {"historic", "historical", "photograph", "photo", "archival", "footage", "aerial", "vintage", "old",
+           "interior", "exterior", "close", "up", "view", "picture", "image", "the", "a", "of", "in", "on"}
+
+
+def _mais_curtas(q):
+    """Frases de reserva para uma busca que voltou vazia (o Commons exige TODAS as palavras)."""
+    sem = [w for w in q.split() if w.lower() not in ENFEITE]
+    out = [" ".join(sem), " ".join(sem[:3])]
+    return [v for i, v in enumerate(out) if len(v.split()) >= 2 and v != q and v not in out[:i]]
+
+
 def commons(q, n=12, min_w=1000, largura=1920):
     """Photos from Wikimedia Commons: [{fonte, titulo, url, largura, altura, bytes, licenca, autor, pagina}].
     Nothing for adults: the file's title, description and CATEGORIES go through filtro_adulto (Commons files of nudity,
     erotic art or executions carry it in at least one of them); a hit is dropped and the next file is used."""
     if not filtro_adulto.seguro(q):
         return []
-    d = _get(COMMONS, {"action": "query", "format": "json", "generator": "search", "gsrsearch": f"{q} filetype:bitmap",
+    d = _commons_api({"action": "query", "format": "json", "generator": "search", "gsrsearch": f"{q} filetype:bitmap",
                        "gsrnamespace": 6, "gsrlimit": n * 2, "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
                        "iiurlwidth": largura,
                        "iiextmetadatafilter": "LicenseShortName|Artist|DateTimeOriginal|ImageDescription|Categories|ObjectName"})
@@ -145,6 +181,13 @@ def buscar(q, tipo="foto", n=8, largura=1920):
             got += fonte()                                      # cost the other one's photos
         except Exception:                                       # noqa: BLE001
             pass
+    for curta in ([] if got else _mais_curtas(q)):              # nada: a mesma busca com menos palavras
+        try:
+            got = commons(curta, n, largura=largura)
+        except Exception:                                       # noqa: BLE001
+            break
+        if got:
+            break
     seen, out = set(), []
     for c in got:
         k = re.sub(r"\W+", "", c["titulo"].lower())[:40]

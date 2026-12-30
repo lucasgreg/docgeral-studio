@@ -448,6 +448,23 @@ pre.json{background:var(--log);border:1px solid var(--line);border-radius:10px;p
 .guia ol{margin:6px 0 0 20px;padding:0;color:var(--tx2)}
 .guia li{margin:9px 0;line-height:1.6}
 .guia b{color:var(--tx);font-weight:500}
+.svc-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.svc-intro{margin:0}
+.svc-grupo{margin:14px 0 0;font-family:var(--ui);font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--gold)}
+.svc-top{display:flex;align-items:center;gap:10px}
+.svc-top h3{margin:0;font-family:var(--disp);font-size:17px;font-weight:600}
+.svc-selo{font-size:12px;color:var(--tx3);border:1px solid var(--line);border-radius:99px;padding:2px 9px}
+.svc-st{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--tx3)}
+.svc-st.ok{color:#4CAF6D}
+.svc-uso{margin:4px 0 12px;font-size:13px;color:var(--tx2)}
+.svc-acoes{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+.svc-acoes[hidden]{display:none}
+.svc-res{font-size:12.5px;color:var(--tx2)}
+.svc .guia-chave{margin:12px 0 0}
+.proj-canais{display:flex;align-items:center;gap:10px;margin:12px 0}
+.proj-canais:empty{display:none}
+.proj-canais select{background:var(--el2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:500 13px var(--ui);max-width:100%;min-width:260px;cursor:pointer}
+.proj-canais select:hover{border-color:var(--gold)}
 .guia code,.guia-chave code{font-family:var(--mono);font-size:12px;color:var(--tx);background:var(--el2);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
 .guia-chave{margin:8px 0 18px;border:1px solid var(--line);border-radius:12px;background:var(--el2);padding:0 14px}
 .guia-chave summary{padding:12px 0;color:var(--gold);font-size:13.5px;cursor:pointer;list-style:none}
@@ -796,6 +813,7 @@ b,strong{font-weight:600}
     <div class="card">
       <div class="passo"><b>·</b><h2>Seus vídeos</h2><div class="acoes"><span class="eyebrow" id="proj-resumo"></span><button class="bt pq" id="proj-pasta">Abrir pasta dos projetos</button></div></div>
       <div class="rt-tabs rt-dias" id="proj-abas"></div>
+      <div class="proj-canais" id="proj-canais"></div>
       <div class="barra-massa">
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="en-cx" id="proj-todos"><span class="eyebrow">Marcados</span></label>
         <button class="bt pq" id="proj-excluir-lote">Excluir</button>
@@ -879,65 +897,86 @@ b,strong{font-weight:600}
   <!-- ═════════ CONFIGURAÇÕES › CHAVES (com o passo a passo e o link de cada chave) ═════════ -->
   <section class="pag" data-pag="config/chaves">
     <div class="grid">
-    <div class="card">
-      <div class="passo"><b>·</b><h2>Suas chaves</h2></div>
-      <p class="dica" style="margin:0 0 6px">Ficam salvas só neste computador (pasta dados). Depois de salvas, a tela mostra só se estão OK. A chave nunca aparece de volta. Cada chave tem o passo a passo e o link do site logo abaixo.</p>
-      <label class="eyebrow">Fish Audio · obrigatória · várias em rodízio</label>
-      <div class="linha"><input type="password" placeholder="cole uma ou várias chaves do fish.audio"><button class="bt">Adicionar</button></div>
-      <div class="chaves-fish">
+    <div class="svc-col">
+      <p class="dica svc-intro">Ficam salvas só neste computador e nunca aparecem de volta. Para trocar uma chave, cole a nova e clique em <b>Salvar</b>.</p>
+      <h4 class="svc-grupo">Voz da narração</h4>
+      <div class="card svc" data-svc="darkplanner">
+        <div class="svc-top"><h3>DarkPlanner</h3><span class="svc-selo">opcional</span><span class="svc-st">…</span></div>
+        <p class="svc-uso">Vozes da sua conta do DarkPlanner.</p>
+        <div class="linha"><input type="password" placeholder="cole a chave da API do DarkPlanner (dpk_…)"><button class="bt">Salvar</button></div>
+        <div class="svc-acoes" hidden><button class="bt pq" data-testa-chave>Testar</button><button class="bt pq svc-apagar" data-apagar>Apagar chave</button><span class="svc-res"></span></div>
+      </div>
+      <div class="card svc" data-svc="fish">
+        <div class="svc-top"><h3>Fish Audio</h3><span class="svc-selo">várias em rodízio</span></div>
+        <p class="svc-uso">Vozes do fish.audio.</p>
+        <div class="linha"><input type="password" placeholder="cole uma ou várias chaves do fish.audio"><button class="bt">Adicionar</button></div>
+        <div class="chaves-fish">
         <div class="chave"><code>a9f3…7c21</code><small>crédito 0,00 · s2.1-pro-free · 1,4 s</small><span class="estado">viva</span></div>
         <div class="chave"><code>5be0…e8d4</code><small>crédito 0,00 · s2.1-pro-free · 1,2 s</small><span class="estado">viva</span></div>
         <div class="chave"><code>0c7d…41aa</code><small>crédito 0,00 · s2.1-pro-free · 1,6 s</small><span class="estado">viva</span></div>
         <div class="chave"><code>e21f…90b3</code><small>crédito 0,00 · s2.1-pro-free · 1,3 s</small><span class="estado">viva</span></div>
       </div>
-      <p class="dica">Uma chave no limite descansa 20 s; uma sem crédito ou inválida sai sozinha do rodízio. <button class="bt pq" style="margin-left:6px">Testar todas</button></p>
-      <details class="guia-chave" data-guia="fish"><summary>Como criar a chave do Fish Audio · 2 minutos</summary>
+        <div class="svc-acoes"><button class="bt pq">Testar todas</button></div>
+        <p class="dica">Para apagar, clique no × da chave. Uma chave no limite descansa 20 s; sem crédito ou inválida sai sozinha do rodízio.</p>
+        <details class="guia-chave" data-guia="fish"><summary>Como criar a chave do Fish Audio · 2 minutos</summary>
         <ol>
           <li>Crie ou entre na sua conta no Fish Audio. Pode usar a conta Google. <a class="bt pq link-ext" href="https://fish.audio/" target="_blank" rel="noopener">Abrir fish.audio ↗</a></li>
           <li>Abra a página de chaves e clique em <b>Create new key</b> (criar chave). Dê um nome qualquer. <a class="bt pq link-ext" href="https://fish.audio/app/api-keys/" target="_blank" rel="noopener">Abrir a página de chaves ↗</a></li>
           <li>Copie a chave (32 letras e números), cole aqui e clique em <b>Adicionar</b>. Pode colar chaves de contas diferentes: elas trabalham em rodízio e a narração sai mais rápido.</li>
           <li>O estúdio testa cada chave e mostra <b>viva</b>. O modelo usado é o gratuito do Fish (s2.1-pro-free).</li>
         </ol></details>
-      <label class="eyebrow">Gemini · opcional, grátis</label>
-      <div class="linha"><input type="password" placeholder="cole a chave do Google AI Studio"><button class="bt">Salvar</button></div>
-      <p class="dica">Status: OK</p>
-      <details class="guia-chave" data-guia="gemini"><summary>Como criar a chave do Gemini · grátis</summary>
+      </div>
+      <h4 class="svc-grupo">Inteligência artificial</h4>
+      <div class="card svc" data-svc="gemini">
+        <div class="svc-top"><h3>Gemini</h3><span class="svc-selo">grátis</span><span class="svc-st">…</span></div>
+        <p class="svc-uso">Olha as filmagens e as fotos. Aceita várias chaves: cada uma colada se soma às salvas.</p>
+        <div class="linha"><input type="password" placeholder="cole a chave do Google AI Studio"><button class="bt">Salvar</button></div>
+        <div class="svc-acoes" hidden><button class="bt pq" data-testa-chave>Testar</button><button class="bt pq svc-apagar" data-apagar>Apagar chave</button><span class="svc-res"></span></div>
+        <details class="guia-chave" data-guia="gemini"><summary>Como criar a chave do Gemini · grátis</summary>
         <ol>
           <li>Entre com a sua conta Google no Google AI Studio. <a class="bt pq link-ext" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Abrir o AI Studio ↗</a></li>
           <li>Clique em <b>Create API key</b> (criar chave) e copie a chave.</li>
           <li>Cole aqui e clique em <b>Salvar</b>. O Gemini vira reserva para ler o roteiro e olhar as imagens. No plano grátis ele <b>não gera imagens</b>.</li>
         </ol></details>
-      <label class="eyebrow">DeepSeek V4.1 Flash · opcional, barato</label>
-      <div class="linha"><input type="password" placeholder="cole a chave da DeepSeek (sk-…)"><button class="bt">Salvar</button></div>
-      <p class="dica">Status: OK</p>
-      <details class="guia-chave" data-guia="deepseek"><summary>Como criar a chave da DeepSeek · barata</summary>
+      </div>
+      <div class="card svc" data-svc="deepseek">
+        <div class="svc-top"><h3>DeepSeek</h3><span class="svc-selo">pago, barato</span><span class="svc-st">…</span></div>
+        <p class="svc-uso">Escreve os roteiros.</p>
+        <div class="linha"><input type="password" placeholder="cole a chave da DeepSeek (sk-…)"><button class="bt">Salvar</button></div>
+        <div class="svc-acoes" hidden><button class="bt pq" data-testa-chave>Testar</button><button class="bt pq svc-apagar" data-apagar>Apagar chave</button><span class="svc-res"></span></div>
+        <details class="guia-chave" data-guia="deepseek"><summary>Como criar a chave da DeepSeek · barata</summary>
         <ol>
           <li>Crie a sua conta na plataforma da DeepSeek (e-mail ou conta Google). <a class="bt pq link-ext" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">Abrir a DeepSeek ↗</a></li>
           <li>A DeepSeek cobra por uso: coloque um pouco de saldo em <b>Top up</b> (recarga). <a class="bt pq link-ext" href="https://platform.deepseek.com/top_up" target="_blank" rel="noopener">Abrir a recarga ↗</a></li>
           <li>Em <b>API keys</b>, clique em <b>Create new API key</b>, dê um nome e copie a chave (começa com <code>sk-</code>). Ela aparece <b>uma vez só</b>: copie antes de fechar.</li>
           <li>Cole aqui e clique em <b>Salvar</b>. Depois ligue o <b>Modo econômico</b> em Configurações › Motores de IA para ela montar o plano dos vídeos.</li>
         </ol></details>
-      <label class="eyebrow">Pexels · opcional, grátis</label>
-      <div class="linha"><input type="password" placeholder="cole a chave da API do Pexels"><button class="bt">Salvar</button></div>
-      <p class="dica">Status: OK</p>
-      <details class="guia-chave" data-guia="pexels"><summary>Como criar a chave do Pexels · grátis</summary>
+      </div>
+      <h4 class="svc-grupo">Filmagens e fotos</h4>
+      <div class="card svc" data-svc="pexels">
+        <div class="svc-top"><h3>Pexels</h3><span class="svc-selo">grátis</span><span class="svc-st">…</span></div>
+        <p class="svc-uso">Banco de vídeos e fotos.</p>
+        <div class="linha"><input type="password" placeholder="cole a chave da API do Pexels"><button class="bt">Salvar</button></div>
+        <div class="svc-acoes" hidden><button class="bt pq" data-testa-chave>Testar</button><button class="bt pq svc-apagar" data-apagar>Apagar chave</button><span class="svc-res"></span></div>
+        <details class="guia-chave" data-guia="pexels"><summary>Como criar a chave do Pexels · grátis</summary>
         <ol>
           <li>Abra a página da API do Pexels e crie a sua conta grátis (ou entre). <a class="bt pq link-ext" href="https://www.pexels.com/api/" target="_blank" rel="noopener">Abrir o Pexels API ↗</a></li>
           <li>Clique em <b>Your API Key</b> / <b>Get Started</b> e preencha o formulário curto. Exemplo: projeto <i>Doc Geral Studio</i>, uso <i>vídeos de documentário para o YouTube</i>.</li>
           <li>A chave aparece na hora. Copie, cole aqui e clique em <b>Salvar</b>. Filmagens e fotos grátis de reserva, sem Content ID.</li>
         </ol></details>
-      <label class="eyebrow">DarkPlanner · opcional, voz da narração</label>
-      <div class="linha"><input type="password" placeholder="cole a chave da API do DarkPlanner (dpk_…)"><button class="bt">Salvar</button></div>
-      <p class="dica">Status: OK</p>
-      <label class="eyebrow">Pixabay · opcional, grátis</label>
-      <div class="linha"><input type="password" placeholder="cole a chave da API do Pixabay"><button class="bt">Salvar</button></div>
-      <p class="dica">Status: OK</p>
-      <details class="guia-chave" data-guia="pixabay"><summary>Como criar a chave do Pixabay · grátis</summary>
+      </div>
+      <div class="card svc" data-svc="pixabay">
+        <div class="svc-top"><h3>Pixabay</h3><span class="svc-selo">grátis</span><span class="svc-st">…</span></div>
+        <p class="svc-uso">Segundo banco de vídeos e fotos.</p>
+        <div class="linha"><input type="password" placeholder="cole a chave da API do Pixabay"><button class="bt">Salvar</button></div>
+        <div class="svc-acoes" hidden><button class="bt pq" data-testa-chave>Testar</button><button class="bt pq svc-apagar" data-apagar>Apagar chave</button><span class="svc-res"></span></div>
+        <details class="guia-chave" data-guia="pixabay"><summary>Como criar a chave do Pixabay · grátis</summary>
         <ol>
           <li>Crie a sua conta grátis no Pixabay (ou entre). <a class="bt pq link-ext" href="https://pixabay.com/accounts/register/" target="_blank" rel="noopener">Criar conta no Pixabay ↗</a></li>
           <li>Com a conta aberta, abra a documentação da API. Na parte <b>Parameters</b>, no item <b>key</b>, a sua chave já aparece escrita. <a class="bt pq link-ext" href="https://pixabay.com/api/docs/" target="_blank" rel="noopener">Abrir a documentação ↗</a></li>
           <li>Copie a chave, cole aqui e clique em <b>Salvar</b>.</li>
         </ol></details>
+      </div>
     </div>
     <div class="card">
       <div class="passo"><b>·</b><h2>Contas logadas</h2></div>
@@ -2150,11 +2189,22 @@ function projEstado(p){
   return `não terminou${et?` · parou em ${et}`:""}`; }
 // 16/dez: abas "Do dia" (começados hoje + os ainda em produção) e "Todos"; marcar e excluir só o que está à vista
 let PROJ_ABA="hoje";
-function projetosVisiveis(){ const L=projetosLista(); if(PROJ_ABA==="todos") return L;
+// 28/dez: filtro por canal (a etiqueta de cada vídeo); vale para a lista, as contagens e o "Marcados"
+let PROJ_CANAL=localStorage.getItem("dg-proj-canal")||"";          // "" = todos · "-" = sem canal
+function projetosDoCanal(){ const L=projetosLista(); if(!PROJ_CANAL) return L; return L.filter(p=>(p.canal||"-")===PROJ_CANAL); }
+function canaisRender(){
+  const todos=projetosLista(), nomes=[...new Set(todos.map(p=>p.canal||"-"))].sort((a,b)=>a==="-"?1:b==="-"?-1:a.localeCompare(b));
+  if(PROJ_CANAL && todos.length && !nomes.includes(PROJ_CANAL)) PROJ_CANAL="";
+  const sel=PROJ_CANAL; PROJ_CANAL=""; const vista=projetosVisiveis(); PROJ_CANAL=sel;      // contagem da aba aberta
+  const esc_=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+  const op=(v,t,n)=>`<option value="${esc_(v)}"${PROJ_CANAL===v?" selected":""}>${esc_(t)} (${n})</option>`;
+  $("#proj-canais").innerHTML = nomes.length<2 ? "" : `<label class="eyebrow" for="proj-canal">Canal</label><select id="proj-canal">`
+    + op("","Todos os canais",vista.length) + nomes.map(c=>op(c, c==="-"?"Sem canal":c, vista.filter(p=>(p.canal||"-")===c).length)).join("") + "</select>"; }
+function projetosVisiveis(){ const L=projetosDoCanal(); if(PROJ_ABA==="todos") return L;
   const d=new Date(), hoje=String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0");
   return L.filter(p=>p.estado!=="pronto" || String(p.quando||"").startsWith(hoje)); }
 function projetosRender(){
-  const T=projetosLista(), L=projetosVisiveis();
+  canaisRender(); const T=projetosDoCanal(), L=projetosVisiveis();
   const aba=(k,t,n)=>`<button type="button" class="${PROJ_ABA===k?"ativo":""}" data-dia="${k}">${t} (${n})</button>`;
   const dia=PROJ_ABA; PROJ_ABA="hoje"; const nDia=projetosVisiveis().length; PROJ_ABA=dia;
   $("#proj-abas").innerHTML=aba("hoje","Vídeos do dia",nDia)+aba("todos","Todos",T.length);
@@ -2164,7 +2214,7 @@ function projetosRender(){
     return `<div class="chk proj${p.postado?" postado":""}${p.id===window.VENDO?" vendo":""}" data-proj="${p.id}"><input type="checkbox" class="en-cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
       <span class="ic${p.estado==="pronto"?"":" falta"}"${p.postado?' title="já subi"':""}>${p.postado?"✓":""}</span><div class="t">${canalTag(p.canal)}${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
       <div class="acoes-v">${bt}${p.estado==="pronto"&&p.gb>=0.1?`<button class="bt pq" data-p="limpar" title="Apaga os arquivos de trabalho e mantém o vídeo entregue">Limpar · ${String(p.gb).replace(".",",")} GB</button>`:""}<button class="bt pq" data-p="excluir">Excluir</button></div></div>`; }).join("")
-    : `<div class="vazio">${T.length?"Nenhum vídeo de hoje ainda. Os anteriores estão na aba Todos.":"Nenhum vídeo ainda. Comece em Novo vídeo ou Em massa."}</div>`;
+    : `<div class="vazio">${PROJ_CANAL&&PROJ_ABA==="hoje"?"Nenhum vídeo deste canal hoje. Veja a aba Todos.":T.length?"Nenhum vídeo de hoje ainda. Os anteriores estão na aba Todos.":"Nenhum vídeo ainda. Comece em Novo vídeo ou Em massa."}</div>`;
   const n=k=>T.filter(p=>p.estado===k).length;
   const falta=L.filter(p=>p.estado==="pronto"&&!p.postado).length;
   $("#proj-resumo").textContent=`${n("pronto")} prontos · ${T.length-n("pronto")} em produção · falta subir ${falta}${PROJ_ABA==="hoje"?" de hoje":""}`;
@@ -2188,6 +2238,8 @@ $("#proj-lista").onclick=e=>{ const linha=e.target.closest("[data-proj]"); if(!l
   else if(b.dataset.p==="continuar"){ continuar([id]); JOB_VER=id; vai("estudio","andamento"); }
   else toast(`Prévia: abre output/${p.nome}/${p.nome}.mp4`); };
 $("#proj-abas").onclick=e=>{ const b=e.target.closest("[data-dia]"); if(!b) return; PROJ_ABA=b.dataset.dia; PROJ_MARC.clear(); projetosRender(); };
+$("#proj-canais").onchange=e=>{ PROJ_CANAL=e.target.value;
+  localStorage.setItem("dg-proj-canal",PROJ_CANAL); PROJ_MARC.clear(); projetosRender(); };
 $("#proj-todos").onchange=e=>{ projetosVisiveis().forEach(p=>e.target.checked?PROJ_MARC.add(p.id):PROJ_MARC.delete(p.id)); projetosRender(); };
 $("#proj-excluir-lote").onclick=()=>{ const ids=[...PROJ_MARC]; if(!ids.length){ toast("marque um ou mais vídeos na lista"); return; } pedeExcluirProj(ids); };
 window.projetosPronto=true; projetosRender();
@@ -2554,10 +2606,21 @@ pagCh.querySelectorAll(".linha").forEach(l=>{ const b=l.querySelector("button"),
     const r = await API("/api/chaves", {nome:qual, valor:v}); i.value = ""; if(qual==="darkplanner"){ VOZES_DP=null; ERRO_DP=""; }
     toast(r.erro ? "⚠ "+r.erro : (r.aviso ? "Chave salva · "+r.aviso : "Chave salva e conferida no serviço")); carregaEstado(); }; });
 [...pagCh.querySelectorAll("button")].filter(b=>b.textContent.trim()==="Testar todas").forEach(b=>b.onclick=()=>{ toast("Testando cada chave com uma palavra (modelo grátis)…"); carregaChavesFish(true); });
-function chavesStatus(ch){ pagCh.querySelectorAll(".linha[data-chave]").forEach(l=>{ const st=l.nextElementSibling, k=l.dataset.chave;
-  if(st && st.classList.contains("dica")) st.textContent = ch && ch[k] && ch[k].ok
-    ? (ch[k].n > 1 ? `Status: OK · ${ch[k].n} chaves no rodízio (limite de uma passa para a próxima)` : "Status: OK · salva neste computador")
-    : "Status: falta (opcional)"; }); }
+function chavesStatus(ch){ pagCh.querySelectorAll(".svc[data-svc]").forEach(c=>{ const k=c.dataset.svc, st=c.querySelector(".svc-st"); if(!st) return;
+  const tem = !!(ch && ch[k] && ch[k].ok);
+  st.textContent = tem ? (ch[k].n > 1 ? `✓ ${ch[k].n} chaves salvas` : "✓ chave salva") : "sem chave";
+  st.classList.toggle("ok", tem); c.querySelector(".svc-acoes").hidden = !tem;
+  if(!tem) c.querySelector(".svc-res").textContent = ""; }); }
+pagCh.addEventListener("click", async e=>{ const b=e.target.closest("[data-testa-chave],[data-apagar]"); if(!b) return;
+  const c=b.closest(".svc"), k=c.dataset.svc, res=c.querySelector(".svc-res");
+  if(b.hasAttribute("data-testa-chave")){ b.disabled=true; res.textContent="testando…";
+    const r = await API("/api/chaves/testar", {nome:k}); b.disabled=false;
+    res.textContent = r.erro ? "⚠ "+r.erro+" (se o estúdio não foi reiniciado, reinicie pelo botão ⏻)" : (r.ok ? "✓ " : "⚠ ")+r.msg; return; }
+  if(b.dataset.certo!=="1"){ b.dataset.certo="1"; b.textContent="Clique de novo para apagar";
+    setTimeout(()=>{ b.dataset.certo=""; b.textContent="Apagar chave"; },4000); return; }
+  b.dataset.certo=""; b.textContent="Apagar chave";
+  const r = await API("/api/chaves", {nome:k, apagar:true}); if(k==="darkplanner"){ VOZES_DP=null; ERRO_DP=""; }
+  res.textContent=""; toast(r.erro ? "⚠ "+r.erro : "Chave apagada"); carregaEstado(); });
 
 // ── INSTALAÇÃO: a mesma lista do checar.py (e do INSTALAR.bat)
 function instalacaoRender(itens){ if(!itens) return;

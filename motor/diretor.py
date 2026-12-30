@@ -1836,7 +1836,10 @@ def buscar_fotos(plano, blocos_ok, h, work, reais=True):
         return a, cands
     with ThreadPoolExecutor(T_FOTOS_SITES) as ex:                                   # subjects side by side (each site stays serial)
         out = {a: c for a, c in ex.map(um, alvos) if c}
-    f.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    if FR.FALHAS[0]:
+        LOG(f"  AVISO: Wikimedia ocupado: {FR.FALHAS[0]} busca(s) de foto ficaram sem resposta ({len(out)} assuntos com foto)")
+    if out or not FR.FALHAS[0]:                    # busca que falhou nao fica gravada como "sem fotos": a Continuar tenta de novo
+        f.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
 

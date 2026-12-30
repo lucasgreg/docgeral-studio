@@ -686,7 +686,7 @@ def _vigia():
 
 # ── canais ───────────────────────────────────────────────────────────────────────────────────────────
 VENDA_CAMPOS = ("produto", "descricao", "promessa", "publico", "acesso", "preco", "bonus", "prova", "tom", "onde", "n_ctas", "ativa")
-QR_CAMPOS = ("ativo", "handle", "posicao", "tamanho", "texto_personalizado", "modo", "cta_agressiva", "cta_valor", "cta_destaque")
+QR_CAMPOS = ("ativo", "handle", "posicao", "tamanho", "texto_personalizado", "modo", "cta_agressiva", "cta_valor", "cta_destaque", "cta_maxima")
 
 
 def salva_canal(d):
@@ -802,8 +802,40 @@ def tentar_agora(cid):
 
 
 # ── gerar e enviar ───────────────────────────────────────────────────────────────────────────────────
+def _numera_ref(rid, e):
+    f = REFT / (os.path.basename(str(rid)) + ".json")
+    t = _le(f, {}) or {}
+    if t and t.get("e") != e:
+        t["e"] = e
+        _grava(f, t)
+
+
+def edita_ref(d):
+    """Referencias: trocar o nome e/ou a posicao (E1, E2...) de uma referencia do canal."""
+    c = canal(d.get("canal"))
+    bid = os.path.basename(str(d.get("id") or ""))
+    if not c or bid not in c.get("blueprints", []):
+        return {"erro": "referência não encontrada"}
+    nome = str(d.get("nome") or "").strip()[:200]
+    with _CL:
+        if nome:
+            for f in (Path(M.DIRS["blueprints"]) / (bid + ".json"), REFT / (bid + ".json")):
+                j = _le(f, {}) or {}
+                if j:
+                    j["name" if "name" in j else "nome"] = nome
+                    _grava(f, j)
+        if d.get("pos"):
+            ids = [r["id"] for r in _referencias_com_texto(c)]
+            if bid in ids:
+                ids.remove(bid)
+                ids.insert(max(0, int(d["pos"]) - 1), bid)
+                for n, rid in enumerate(ids, 1):
+                    _numera_ref(rid, n)
+    return {"ok": True}
+
+
 def _referencias_com_texto(c):
-    """Referencias do canal com o texto salvo, cada uma com o seu numero E1, E2... (fixo: apagar outra nao renumera)."""
+    """Referencias do canal com o texto salvo, numeradas em sequencia E1, E2... na ordem escolhida pelo dono."""
     ids = c.get("blueprints", [])
     nomes = {r["id"]: r.get("name") or r["id"] for r in _lista("blueprints") if r["id"] in ids}
     textos = {i: _le(REFT / (i + ".json"), {}) or {} for i in ids if i in nomes}
@@ -818,7 +850,12 @@ def _referencias_com_texto(c):
             t["e"] = maior
             (REFT / (rid + ".json")).write_text(json.dumps(t, ensure_ascii=False, indent=2), encoding="utf-8")
         out.append({"id": rid, "e": t["e"], "nome": nomes[rid], "palavras": len(t["texto"].split())})
-    return sorted(out, key=lambda r: r["e"])
+    out.sort(key=lambda r: r["e"])
+    for n, r in enumerate(out, 1):                # sem buracos: apagou uma, as de depois descem um
+        if r["e"] != n:
+            r["e"] = n
+            _numera_ref(r["id"], n)
+    return out
 
 
 def gerar(d):
@@ -851,14 +888,16 @@ def gerar(d):
     qr = c.get("qr_code") or {}
     cta_config = {
         "cta_agressiva": qr.get("cta_agressiva", "false") == "true",
+        "cta_maxima": qr.get("cta_maxima", "false") == "true",
         "cta_destaque": qr.get("cta_destaque", "false") == "true",
         "qr_ativo": str(qr.get("ativo", "false")).lower() == "true",
     }
     lista_txt = (d.get("lista") or "").strip()
     if lista_txt and len(titulos) > 1:
         return {"erro": "a «Lista obrigatória» vale para um título por vez: deixe só um título neste lote."}
+    proximos = (d.get("proximos") or "").split("\n")     # uma linha por titulo, na mesma ordem; vazia = sem proximo video
     for ordem, titulo in enumerate(titulos, 1):
-        args_g = {"lista": lista_txt, "fidelidade": fid, "base_texto": base_texto, "profile": c, "blueprints": bps, "words": d.get("palavras"),
+        args_g = {"proximo": proximos[ordem - 1].strip() if ordem <= len(proximos) else "", "lista": lista_txt, "fidelidade": fid, "base_texto": base_texto, "profile": c, "blueprints": bps, "words": d.get("palavras"),
                   "qa": d.get("qa", True), "research": d.get("pesquisa", True), "extra": d.get("extra", ""), "venda": venda, "cta_config": cta_config}
 
         def fn(job, log, etapa, titulo=titulo, args_g=args_g):
@@ -1097,6 +1136,8 @@ def handle(metodo, caminho, q, corpo):
         return apaga_canal(d.get("id"))
     if a == "ref/remover":
         return remove_ref(d.get("canal"), d.get("id"))
+    if a == "ref/editar":
+        return edita_ref(d)
     if a == "guia":
         return refaz_guia(d.get("canal"))
     if a == "tentar":

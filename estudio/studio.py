@@ -1261,6 +1261,18 @@ def estado():
             "config": le_json(CONFIG_F, {}), "rodando": rodando(), "ativos": ativos(), "checando": itens is None}
 
 
+def testa_salva(nome):
+    """Testa a chave já salva de um serviço (só leitura, não gasta nada). A chave nunca volta para a tela."""
+    import testa_chave
+    ks = [k for k in re.split(r"[\s,;]+", str(checar.chaves().get(nome) or "")) if k]
+    if nome not in testa_chave.NOMES or not ks:
+        return {"erro": "não há chave salva para testar"}
+    res = [testa_chave.testa(nome, k) for k in ks]
+    ruins = [f"{testa_chave._mascara(k)}: {m}" for k, (st, m) in zip(ks, res) if st != "ok"]
+    ok_msg = res[0][1] if len(ks) == 1 else f"as {len(ks)} chaves foram aceitas"
+    return {"ok": not ruins, "msg": " · ".join(ruins) if ruins else ok_msg}
+
+
 def salva_chave(nome, valor, apagar=False):
     """Saves (or removes) one service's key. 27/set: the key is taken as pasted ("NAME=…", "Bearer …", quotes and
     labels out), shown to its own service first (testa_chave: a read-only call) and refused only when the SERVICE refuses
@@ -1742,6 +1754,8 @@ class H(BaseHTTPRequestHandler):
                 return self._manda(200, limpar_biblioteca())
             if u.path == "/api/estilos":
                 return self._manda(200, estilos.salva(d.get("estilos") or []))
+            if u.path == "/api/chaves/testar":
+                return self._manda(200, testa_salva(d.get("nome")))
             if u.path == "/api/chaves":
                 return self._manda(200, salva_chave(d.get("nome"), d.get("valor"), bool(d.get("apagar"))))
             if u.path in ("/api/chaves/fish", "/api/chaves/fish/remover"):
