@@ -764,6 +764,8 @@ def main():
         ev = [e for e in ev if e[0] >= 3.0]
     if (os.environ.get("DOCGERAL_TEMA") or "").lower() == "antigo":    # 24/dez: a referência não usa efeitos sonoros
         ev = []
+    if os.environ.get("DG_SONS") != "1":            # 31/dez (pedido do aluno): sem sons de efeito em nenhum estilo
+        ev = []
     log(f"  sfx: {sfx_lib.mix(ev, float(vd), JOB / 'sfx.wav')} sons")
     ins, bed, mx = [], "", "[v][s]amix=inputs=2"
     if MUSICA:                                       # the music bed: crossfaded loop, under the voice, breathing

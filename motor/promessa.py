@@ -105,6 +105,11 @@ deliver exactly that promise. Read the title and the context (NOT the full scrip
  "tema_e_pessoa": <true when the THEME is a named real PERSON (an athlete, actor, politician, businessperson...) - "Harry Kane lehnte
                   100 Millionen ab" -> true; false for places, things, groups, companies or a person that is not the title's subject.
                   When true, the FIRST item of "itens" is that person, tipo "pessoa", with the spellings of the name>",
+ "identidade": "<only when tema_e_pessoa: who this person is, so that nobody with the SAME NAME is shown by mistake:
+                nationality, profession, clubs. e.g. 'Spanish football manager and former player, PSG and Barcelona'>",
+ "contexto_nome": ["<only when tema_e_pessoa: 6-15 single words or short names that appear in the title, description or
+                   category of a real photo of THIS person and not of a namesake, in English and local languages:
+                   sport/profession, clubs, leagues, teams, works. e.g. football, futbol, PSG, Barcelona, Sporting Gijon>"],
  "lugar_e_cenario": <true when the place is part of the SUBTEMA (swap Toronto for London and the video's theme stays: "How Indian
                      Food Took Over Toronto", "Why Fishing Boats Are Disappearing in Alaska" -> true); false when the place IS the TEMA (remove it and nothing is left: "How People
                      Live in Sutherland", "Ireland's Wild Atlantic Way") or when there is no place>,
@@ -184,6 +189,8 @@ def limpa(o):
             f["itens"].insert(0, {"nome": tema, "tipo": "pessoa", "grafias": [tema], "buscas": []})
             f["itens"] = f["itens"][:MAX_ITENS]
     f["tema_e_pessoa"] = bool(o.get("tema_e_pessoa") is True and tema)
+    f["identidade"] = " ".join(str(o.get("identidade") or "").split())[:160]
+    f["contexto_nome"] = _lista_str(o.get("contexto_nome"), 20, 40)
     meus = [g for e in ([f["lugar"]] if f["lugar"] else []) + f["itens"] for g in e["grafias"]]
     f["confunde"] = [c for c in f["confunde"] if not contem(c, meus)]
     f["lugar_e_cenario"] = bool(o.get("lugar_e_cenario") is True and f["lugar"] and f["palavras_assunto"])
@@ -246,6 +253,8 @@ def para_o_plano(f):
                       "cooking, a product) look the same in any decade: mark those subjects \"atemporal\": true.")
     if protagonista(f):
         n = protagonista(f)[0]
+        if f.get("identidade"):
+            n = f"{n} ({f['identidade']}; never another person with the same name)"
         linhas.append(f"- PROTAGONIST: {n}. The viewer clicked to SEE this person. Create SEVERAL different subjects showing them "
                       f"(playing or working, interview, press conference, celebration, signing, with family, off the job, earlier "
                       f"career, photos), each with \"{n}\" in \"desc\", \"yt\" and \"foto\". Every sentence about what they did, "
@@ -438,6 +447,34 @@ def protagonista(f):
         if it.get("tipo") == "pessoa" and contem(titulo, it.get("grafias") or [it["nome"]]):
             return it["nome"], it.get("grafias") or [it["nome"]]
     return None
+
+
+def e_ela(texto, f):
+    """31/dez: homonimo (o cantor Luis Enrique no video do treinador). A foto que traz o nome so vale se o titulo,
+    a descricao ou as categorias tambem falam do mundo dela (profissao, clube...). Sem contexto na ficha, passa."""
+    p = protagonista(f)
+    termos = (f or {}).get("contexto_nome") or []
+    if not p or not termos:
+        return True
+    t = norm(texto)
+    for g in p[1]:                                   # o proprio nome nao conta como contexto
+        t = t.replace(norm(g), " ")
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(norm(w)) + r"(?![a-z0-9])", t) for w in termos if norm(w))
+
+
+def outro_homonimo(c, f):
+    """A foto candidata traz o nome da pessoa do titulo mas nada que mostre que e ela."""
+    p = protagonista(f)
+    if not p:
+        return False
+    texto = f"{c.get('titulo') or c.get('title') or ''} | {c.get('sobre') or ''}"
+    sobrenome = norm(p[0].replace(" Jr.", "").replace(" Sr.", "")).split()[-1]
+    if sobrenome not in norm(texto) or not f.get("contexto_nome"):
+        return False
+    inteiros = [norm(g) for g in p[1] if " " in g.strip()]         # "Enrique II", "Enrique Cerezo": nao e Luis Enrique
+    if inteiros and not any(g in norm(texto) for g in inteiros):
+        return True
+    return not e_ela(texto, f)
 
 
 def mostra_pessoa(aid, s, f):

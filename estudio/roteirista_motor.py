@@ -2,6 +2,7 @@
 pesquisa (paralela) -> plano -> [capitulo -> revisao -> correcao] em paralelo -> montagem.
 Sem dependencias externas (so biblioteca padrao do Python)."""
 import glob
+import estruturas as ESTR
 import random
 import json, math, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -4166,38 +4167,18 @@ DURACAO: a DURACAO ALVO e o maximo. Tempo extra se preenche com CAMADA NOVA (cas
 """
 
 
-def curva_instr(anteriores=""):
-    """Pedido ao diretor: curva de retencao INEDITA por video, com uma biblioteca unica de mecanismos para qualquer duracao."""
+def curva_instr(estrutura):
+    """Pedido ao diretor: curva de retencao deste video dentro de uma das estruturas sorteadas pelo estudio (estruturas.py)."""
     return """
-CURVA DE RETENCAO DESTE VIDEO (crie do zero, a partir DESTA historia; nao e um molde):
+CURVA DE RETENCAO DESTE VIDEO (crie a partir DESTA historia; nao e um molde):
 - Biblioteca (para qualquer duracao): hook, open loops, desenvolvimento progressivo, microtensoes, tensoes, escalada narrativa, rehooks, quebra de expectativa, payoffs intermediarios, recontextualizacao, transicoes causais, vales narrativos, climax, payoff principal, conclusao.
 - Nao e checklist, sequencia, rodizio nem quantidade minima: escolha quais usar, onde, quando, com que intensidade e frequencia, pela historia, o publico, a promessa do titulo, a duracao e a riqueza dos fatos. Video curto pode ser sofisticado; video longo pode ser simples.
 - Sempre presentes como principios: ritmo, densidade de informacao, identificacao emocional e imprevisibilidade.
 - A duracao muda a distribuicao e a profundidade: toda curiosidade tem recompensa, e o espectador nao passa muito tempo sem algo novo.
 - Todo gancho e toda recompensa saem de um fato da ficha.
-ABERTURA: o gancho dos primeiros 30 s e SEMPRE forte (e a parte mais importante do video): concreto, saido de um fato da ficha, entendido sem contexto, puxando para a primeira descoberta. O que muda de um video para outro e o MECANISMO (como ele prende), nunca a forca.
-FINAL: escolha o mecanismo que serve a ESTA historia, sem voltar ao assunto nem a frase da abertura.
-Antes de decidir, leia as ABERTURAS E FINAIS ja publicados (se houver) e use mecanismos DIFERENTES deles, principalmente dos 2 mais recentes. Trocar so as palavras nao vale.
-No JSON, inclua "tipo_abertura" e "tipo_final" (o mecanismo escolhido, em poucas palavras, em portugues), e "forma" (1 frase: o desenho desta curva).
-""" + (("FORMAS JA USADAS NESTE CANAL (a deste video tem de ser claramente DIFERENTE na abertura, no desenho e no fecho):\n" + anteriores + "\n") if anteriores else "")
-
-
-def formas_anteriores(canal_id, n=6):
-    """O desenho das curvas (e o hook) dos ultimos roteiros do canal, para o proximo nao sair igual."""
-    achou = []
-    for d in sorted(glob.glob(os.path.join(DIRS["output"], "*")), reverse=True):
-        try:
-            if json.load(open(os.path.join(d, "meta.json"), encoding="utf-8")).get("profile") != canal_id:
-                continue
-            pl = json.load(open(os.path.join(d, "plano.json"), encoding="utf-8"))
-            txt = " | ".join(str(x) for x in (pl.get("forma"), (pl.get("hook") or {}).get("idea")) if x)
-        except (OSError, ValueError, AttributeError):
-            continue
-        if txt:
-            achou.append("- " + txt[:300])
-        if len(achou) >= n:
-            break
-    return "\n".join(achou)
+O gancho dos primeiros 30 s e SEMPRE forte (e a parte mais importante do video): concreto, saido de um fato da ficha, entendido sem contexto, puxando para a primeira descoberta.
+""" + estrutura + """No JSON, inclua "escolha" (1, 2 ou 3: a combinacao usada) e "forma" (1 frase: o desenho desta curva).
+"""
 
 
 def aberturas_e_finais(canal_id, n=4):
@@ -4506,6 +4487,32 @@ def posiciona_vendas(results, n, sub_rx, onde="meio_fim"):
         results[i] = "\n\n".join(pars[i])
     return [round(100 * x[0]) for x in escolhidos]
 
+def _iso(lang):
+    from roteirista import iso_idioma
+    return iso_idioma(lang)
+
+
+def no_idioma(texto, lang, cfg, log, onde="texto"):
+    """30/dez: devolve `texto` no idioma do canal; se veio em outro, pede para reescrever (ate 2 vezes, sem cortar)."""
+    from idioma_roteiro import fora_do_idioma
+    alvo = _iso(lang)
+    for _ in range(2):
+        if not fora_do_idioma(texto, alvo):
+            break
+        log(f"⚠ {onde}: saiu fora do idioma do canal ({lang}) — reescrevendo")
+        try:
+            novo = call("draft", f"You are a native narrator. Write only in this language: {lang}.",
+                        f"Rewrite the text below entirely in {lang}, sounding native. Keep every idea, fact, number, name, paragraph break "
+                        f"and the markers ⟦CTA⟧ ⟦/CTA⟧ exactly where they are. Do not add or cut anything. Answer with the text only.\n\n{texto}",
+                        cfg, "draft", log).strip()
+        except Exception as e:                        # noqa: BLE001
+            log(f"{onde}: não deu para reescrever no idioma certo ({str(e)[:80]})")
+            break
+        if len(novo.split()) > 0.6 * len(texto.split()) and fora_do_idioma(novo, alvo) < fora_do_idioma(texto, alvo):
+            texto = novo
+    return texto
+
+
 def generate(job, cfg):
     cfg = dict(cfg)
     cfg["_usage"] = {}
@@ -4801,11 +4808,14 @@ Responda SOMENTE com JSON:
    "rehook_end": "como passa para o proximo, sem entregar a resposta (vazio se nao precisar)", "words": {per}}}]}}"""
     if v2:
         plan_prompt = HIERARQUIA + "\n\n" + plan_prompt + "\n" + PLANO_V2 + REGRA_DURACAO
-        if not fid:
-            plan_prompt += curva_instr(formas_anteriores(p.get("id")))
+        sorteio = None
+        if not fid:                                    # 31/dez: o estudio sorteia a estrutura; o diretor so escolhe entre 3
+            arq_estr = os.path.join(os.path.dirname(DIRS["output"]), "estruturas.json")
+            sorteio, opcoes = ESTR.sorteia(arq_estr, p.get("id"))
+            plan_prompt += curva_instr(ESTR.pedido(opcoes))
             ult = aberturas_e_finais(p.get("id"))
             if ult:
-                plan_prompt += "ABERTURAS E FINAIS JA PUBLICADOS NESTE CANAL (do mais novo ao mais antigo; NAO repita o mecanismo nem as frases):\n" + ult + "\n"
+                plan_prompt += "ABERTURAS E FINAIS JA PUBLICADOS NESTE CANAL (do mais novo ao mais antigo; NAO repita as frases nem as imagens):\n" + ult + "\n"
         ia_plano = os.environ.get("DG_ROT_PLANO_IA", "claude-cli:sonnet")
         cfg_pl = dict(cfg, roles={**cfg["roles"], "plan": ia_plano})
         sys_pl = "Voce e o DIRETOR CRIATIVO de um canal de YouTube: interpreta o material do canal e decide a direcao de cada video.\n\n" + CRAFT
@@ -4821,6 +4831,13 @@ Responda SOMENTE com JSON:
     if not chs:
         raise RuntimeError("o plano voltou sem capitulos; tente gerar de novo")
     plan["chapters"] = chs
+    if v2 and sorteio:                                 # anota a escolha e leva a estrutura ao escritor
+        est = ESTR.escolhe(arq_estr, p.get("id"), sorteio, plan.get("escolha"))
+        if est:
+            plan.update(estrutura=est, tipo_abertura=est["abertura"], tipo_final=est["final"])
+            plan["direcao"] = (f"ESTRUTURA DESTE VIDEO: {ESTR.resumo(est)}. A abertura vale no 1o capitulo e o final no ultimo.\n"
+                               + str(plan.get("direcao") or ""))
+            log(f"estrutura deste vídeo: {est['forma']} + {est['abertura']} + {est['final']}")
     if original and len(orig_chunks) != len(chs):      # o diretor pode devolver outro numero de capitulos
         orig_chunks = divide_original(original, len(chs))
     for n_c, c_ in enumerate(chs, 1):                  # 27/nov: a IA as vezes devolve numeros como texto ("1", "300 palavras")
@@ -5090,7 +5107,8 @@ Batidas (em ordem): {json.dumps(beats_sem_secoes(c.get('beats'), first and (plan
 {ja}
 {extra_fix}
 TAMANHO: cerca de {c.get('words', per)} palavras desenvolvendo cada batida e fato so com conteudo novo; se acabar o que dizer de novo, termine antes: ficar um pouco abaixo e melhor que recontar.
-Nunca escreva rótulos ("Rehook", "Teste:", "Nota:", "Confissão"). Escreva apenas a narracao."""
+Nunca escreva rótulos ("Rehook", "Teste:", "Nota:", "Confissão"). Escreva apenas a narracao.
+IDIOMA (vale acima de tudo): a narracao e 100% em {p.get('language') or 'o idioma do canal'}. Este pedido esta escrito em portugues, mas o texto narrado so pode ser em portugues se esse for o idioma do canal."""
 
     def roteiro_inteiro():
         """26/dez: o roteiro INTEIRO numa chamada so (quem escreve ve tudo o que ja disse). As marcas ===CAP n=== separam os capitulos.
@@ -5151,6 +5169,7 @@ Fora essas marcas, escreva apenas a narracao, sem titulos nem rotulos.
         """Escreve -> revisa -> corrige (so se grave) tudo no mesmo trabalhador: sem esperar os outros capitulos."""
         c = chs[i]
         t = call("draft", CRAFT, chapter_prompt(c, i), cfg, "draft", log)
+        t = no_idioma(t, p.get("language"), cfg, log, f"capítulo {i + 1}")
         log(f"capitulo {i+1}/{len(chs)} escrito ({len(t.split())} palavras)")
         if not use_qa:
             return i, t
@@ -5485,6 +5504,11 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
 
     # 3) MONTAGEM
     stage("montagem")
+    from idioma_roteiro import fora_do_idioma
+    for i in range(len(chs)):
+        results[i] = no_idioma(results[i], p.get("language"), cfg, log, f"capítulo {i + 1}")
+    description = no_idioma(description, p.get("language"), cfg, log, "descrição")
+    idioma_ruim = [i + 1 for i in range(len(chs)) if fora_do_idioma(results[i], _iso(p.get("language"))) > 0.05]
     ctas, antes, total_w = [], 0, sum(len(results[i].split()) for i in range(len(chs))) or 1
     for i in range(len(chs)):
         txt = results[i]
@@ -5540,6 +5564,10 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
     if regua_ruim:
         open(os.path.join(out, "ATENCAO.txt"), "w", encoding="utf-8").write("ROTEIRO NAO ENVIADO: ficou abaixo da referencia.\n" + regua_ruim + "\n")
         raise RoteiroParado(f"ROTEIRO PARADO: ficou abaixo da referência ({regua_ruim}). Rascunho salvo em {os.path.basename(out)} (não foi enviado).")
+    if idioma_ruim:
+        open(os.path.join(out, "ATENCAO.txt"), "w", encoding="utf-8").write(
+            f"ROTEIRO NAO ENVIADO: capitulo(s) {idioma_ruim} fora do idioma do canal ({p.get('language')}).\n")
+        raise RoteiroParado(f"ROTEIRO PARADO: saiu fora do idioma do canal ({p.get('language')}). Rascunho salvo em {os.path.basename(out)} (não foi enviado).")
     if promessa_ruim:
         open(os.path.join(out, "ATENCAO.txt"), "w", encoding="utf-8").write(
             "ROTEIRO NAO ENVIADO: mesmo depois de reescrever, o texto ainda desmente ou nao cumpre o titulo.\n"
@@ -5633,7 +5661,7 @@ BLOCO A ADAPTAR:
 Responda SOMENTE com o texto adaptado, sem comentarios."""
         t = call("draft", "Voce e um narrador e adaptador nativo, preciso e natural. Escreva apenas a narracao pedida.", pr, cfg, "draft", log)
         log(f"bloco {i+1}/{len(blocos)} adaptado")
-        return i, t.strip()
+        return i, no_idioma(t.strip(), lang, cfg, log, f"bloco {i + 1}")
 
     res = {}
     with ThreadPoolExecutor(max_workers=min(len(blocos), 6)) as ex:

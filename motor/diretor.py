@@ -113,10 +113,16 @@ def _parte_longa(f, teto=42):
 
 def blocos(texto, minimo=14, maximo=38):
     """Blocks of about 14–38 words on sentence ends; the concatenation is the narration, word for word."""
-    out, cur = [], ""
+    import variacao
+    out, cur, teto = [], "", maximo
+    lo, hi = minimo, maximo
     for f in frases(texto):
         for p in _parte_longa(f):
-            if cur and len((cur + " " + p).split()) > maximo:
+            r = variacao.acaso("bloco", len(out))                     # 31/dez: every block its own length
+            if r:
+                minimo = max(5, round(lo * r.uniform(.6, 1.6)))
+                maximo = max(minimo + 6, round(hi * r.uniform(.75, 1.15)))
+            if cur and len((cur + " " + p).split()) > min(maximo, teto):
                 out.append(cur)
                 cur = p
             else:
@@ -1434,6 +1440,10 @@ def conferir(plano, bl, ex, paragrafos=()):
                 avisos.append(f"{i}: {b['p']} -> cena (mais de {teto3d} cenas 3D no vídeo)")
     ciclo = {"intenso": ["dolly", "punch", "foco", "punch", "whip", "dolly", "shake"], "equilibrado": ["dolly", "punch", "foco", "dolly"],
              "simples": ["dolly", "foco"]}.get(os.environ.get("DG_RITMO", ""), ["dolly", "punch", "foco", "dolly"])
+    import variacao
+    if variacao.acaso("fx"):                                          # 31/dez: the moves in this video's own order
+        ciclo = list(ciclo)
+        variacao.acaso("fx").shuffle(ciclo)
     n_c = 0
     for i, b in enumerate(out):
         if b["k"] != "cena":
@@ -1810,17 +1820,20 @@ def buscar_fotos(plano, blocos_ok, h, work, reais=True):
         if prota and reais and PROM.mostra_pessoa(a, plano["assuntos"].get(a, {}), FICHA):   # 15/dez: banco gratis trazia
             sobre = prota[0].replace(" Jr.", "").replace(" Sr.", "").split()[-1].lower()      # um desconhecido no lugar dela
             achadas = []
-            for consulta_ in (q, prota[0], prota[0] + " in action", prota[0] + " career", prota[0] + " press conference"):
+            termos = FICHA.get("contexto_nome") or []               # 31/dez: nome + clube/profissao (homonimo)
+            for consulta_ in (q, *[f"{prota[0]} {t}" for t in termos[:5]], prota[0], prota[0] + " in action",
+                              prota[0] + " career", prota[0] + " press conference"):
                 try:
                     achadas += FR.buscar(consulta_, n=10, largura=330)
                 except Exception as e:                                   # noqa: BLE001
                     LOG(f"  fotos {a}: {type(e).__name__}")
-                if len({c["url"] for c in achadas if sobre in str(c.get("titulo") or c.get("title")).lower()}) >= 14:
+                if len({c["url"] for c in achadas if sobre in str(c.get("titulo") or c.get("title")).lower()
+                        and not PROM.outro_homonimo(c, FICHA)}) >= 14:
                     break
             vistas, boas = set(), []
             for c in achadas:
                 t = str(c.get("titulo") or c.get("title"))
-                if sobre in t.lower() and c["url"] not in vistas:
+                if sobre in t.lower() and c["url"] not in vistas and not PROM.outro_homonimo(c, FICHA):
                     vistas.add(c["url"])
                     boas.append(c)
             i = sorted(x for x in plano["assuntos"] if PROM.mostra_pessoa(x, plano["assuntos"][x], FICHA)).index(a)
@@ -1831,14 +1844,23 @@ def buscar_fotos(plano, blocos_ok, h, work, reais=True):
         except Exception as e:                                           # noqa: BLE001 - one search down is not fatal
             LOG(f"  fotos {a}: {type(e).__name__}")
             cands = []
+        if FICHA:
+            cands = [c for c in cands if not PROM.outro_homonimo(c, FICHA)]
         if EST.ligado():                                                # free stock for every subject, after the real
             cands = cands[:3] + EST.fotos(q, n=6 - len(cands[:3]))      # photos and before any AI picture
         return a, cands
     with ThreadPoolExecutor(T_FOTOS_SITES) as ex:                                   # subjects side by side (each site stays serial)
         out = {a: c for a, c in ex.map(um, alvos) if c}
-    if FR.FALHAS[0]:
-        LOG(f"  AVISO: Wikimedia ocupado: {FR.FALHAS[0]} busca(s) de foto ficaram sem resposta ({len(out)} assuntos com foto)")
-    if out or not FR.FALHAS[0]:                    # busca que falhou nao fica gravada como "sem fotos": a Continuar tenta de novo
+    de_novo = [a for a in alvos if f"{consulta(a)} filetype:bitmap" in FR.FALHADAS]
+    if de_novo:                                                        # 30/dez: segunda volta, uma de cada vez
+        LOG(f"  Wikimedia: repetindo {len(de_novo)} busca(s) recusada(s)…")
+        for a in de_novo:
+            a, c = um(a)
+            if c:
+                out[a] = c
+    if FR.FALHADAS:
+        LOG(f"  AVISO: Wikimedia ocupado: {len(FR.FALHADAS)} busca(s) de foto ficaram sem resposta ({len(out)} assuntos com foto)")
+    if out or not FR.FALHADAS:                    # busca que falhou nao fica gravada como "sem fotos": a Continuar tenta de novo
         f.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
@@ -2043,6 +2065,11 @@ def escolher_tomadas(vid, a, plano, work):
                     f"plausibly is {trv[0]} or its everyday life is fine.\n")
     except Exception:                                                 # noqa: BLE001 - the judge as before
         prom = ""
+    if FICHA and PROM.mostra_pessoa(a, plano["assuntos"].get(a, {}), FICHA):   # 31/dez: coletivas e jogos dele saiam 0 de 30
+        prom += (f"\nTHIS VIDEO IS ABOUT {PROM.protagonista(FICHA)[0]} ({FICHA.get('identidade') or 'the person in the title'}). "
+                 "Shots showing this person are WANTED, including press conferences and interviews where they speak (this "
+                 "overrides 'nobody talking to the camera') and old match footage with the small TV score or clock (not text "
+                 "on top). Still reject presenters, pundits or anyone else talking to the camera, and subtitles or name strips.\n")
     pedido = (prom + f"These are numbered shots (#n, length in seconds) from a YouTube video found for: {plano['assuntos'][a]['desc']}.\n"
               "Our documentary needs clean b-roll. KEEP only shots that are real footage and have: nothing written ON TOP of "
               "the picture by the other channel's editor (see TEXT ON TOP below); nobody talking to the camera; no black or blank frames; no heavy blur; no children; "
@@ -2264,6 +2291,9 @@ def escolher_fotos(cands, plano, work, img_dir, por_folha=6):
                   "people posing for the camera, and ANY photo where a swastika, SS runes, a Nazi flag or eagle, armband or any other hate symbol is visible. Photos marked A come from open archives (Wikimedia Commons, archive.org): "
                   "among THOSE, never keep anything +18 or unsuitable for a family audience. Answer ONE JSON object: {\"<row number>\": [good photo numbers, best first, "
                   "at most 3], ...} with [] for a row with no good photo.")
+        if FICHA and PROM.protagonista(FICHA) and FICHA.get("identidade"):
+            pedido += (f" IMPORTANT: \"{PROM.protagonista(FICHA)[0]}\" here means {FICHA['identidade']}. Reject every photo of "
+                       "another person who has the same or a similar name.")
         obj = _visao_json([out], pedido, f"diretor_fotos_{n}", tipo=dict) or {}
         return {a: [int(x) for x in (obj.get(str(r)) or []) if str(x).isdigit() and (a, int(x)) in thumbs][:3]
                 for r, a in enumerate(grupo)}
@@ -2743,6 +2773,28 @@ NARRATION (excerpt):
 """
 
 
+def corte_hook(i):
+    """The hook's pace at block i: uneven when this video's edit is varied."""
+    import variacao
+    return CORTE_HOOK_S * variacao.jitter(.7, 1.45, "hook", i)
+
+
+def edicao_do_video(pasta, work):
+    """variacao.py draws this video's edit; the constants read at import are refreshed here."""
+    global HOOK_MODO, CORTE_HOOK_S, VIDEO_PCT
+    try:
+        import variacao
+        c = variacao.aplica(pasta, work, log=LOG)
+    except Exception as e:                                            # noqa: BLE001 - the style as it is
+        LOG(f"  edição variada: {type(e).__name__} {str(e)[:100]} — segue o estilo como está")
+        return
+    if not c:
+        return
+    HOOK_MODO = os.environ.get("DG_HOOK", "classico")
+    CORTE_HOOK_S = {"impacto": 1.4, "cinema": 1.6}.get(HOOK_MODO, c.get("corte_hook", 2.2))
+    VIDEO_PCT = max(0, min(100, int(os.environ.get("DG_VIDEO_PCT", "100"))))
+
+
 def escolhe_visual(bl, work):
     """DOCGERAL_TEMA=auto: the AI picks the look and the accent once (visual.json: a retry does not ask again) and they
     go into this process's environment, which the engine inherits. Without an answer: "grafite", its own accent."""
@@ -2935,7 +2987,8 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
         """A variacao de IA do assunto menos usada (c_a, c_a_2 ... c_a_8), nunca uma de `evita`; cria o prompt dela."""
         if FICHA and PROM.mostra_pessoa(a, plano["assuntos"].get(a, {}), FICHA):   # 14/dez: pessoa real nunca vira IA
             reais = [n for k_, ns in (fotos or {}).items()
-                     if PROM.mostra_pessoa(k_, plano["assuntos"].get(k_, {}), FICHA) for n in ns if n not in evita]
+                     if PROM.mostra_pessoa(k_, plano["assuntos"].get(k_, {}), FICHA) for n in ns
+                     if n not in evita and pode(n)]                  # 31/dez: uma foto so cobria metade do video
             if reais:                                                # a foto real dela menos usada, mesmo que volte
                 nome = min(reais, key=lambda n: (uso_bloco.get(n) == cur_i[0], usos_img.get(n, 0), ultimo_uso.get(n, -1e9)))
                 registra(nome)
@@ -3013,6 +3066,12 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
         nome = still(a)                                                # a still of a shot nobody has shown yet
         if nome:
             return nome
+        if FICHA and PROM.mostra_pessoa(a, plano["assuntos"].get(a, {}), FICHA):   # 31/dez: quadro de outra
+            for x in sorted((x for x in livres if livres[x] and x != a             # filmagem DELA antes de repetir foto
+                             and PROM.mostra_pessoa(x, plano["assuntos"].get(x, {}), FICHA)), key=lambda x: -len(livres[x])):
+                nome = still(x)
+                if nome:
+                    return nome
         if SEM_IA:                                                     # no AI: an unused shot of another subject, the
             for x in sorted((x for x in livres if livres[x] and x != a),          # least used source first
                             key=lambda x: (usados_src.get(livres[x][0]["src"], 0), -len(livres[x]))):
@@ -3101,6 +3160,11 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
         blk = {"k": b["k"], "t": t}
         if b.get("key"):
             blk["key"] = b["key"]
+        import variacao
+        if variacao.ed("movimentos") == "poucos" and variacao.jitter(0, 1, "move", i) > .35:
+            b.pop("fx", None)                                         # this video moves the camera only now and then
+        if os.environ.get("DG_MOVIMENTOS") == "0" and variacao.ed("movimentos") == "nenhum":
+            b.pop("fx", None)
         if b.get("fx") and b["k"] == "cena" and i >= h and os.environ.get("DG_MOVIMENTOS") != "0":
             blk["fx"] = b["fx"]
         if b["k"] == "cena":
@@ -3115,8 +3179,8 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
                 for q, v in enumerate(b["ver"]):
                     parte = max(1.5, seg * (pos[q + 1] - pos[q]) / max(1, len(pal)))
                     x, it = v["assunto"], None
-                    if i < h and parte > CORTE_HOOK_S * 1.5:        # Mac (14/nov): the hook's pace with the SAME
-                        mais = max(1, min(4, round(parte / CORTE_HOOK_S)))   # thing (more shots / photos of it)
+                    if i < h and parte > corte_hook(i) * 1.5:        # Mac (14/nov): the hook's pace with the SAME
+                        mais = max(1, min(4, round(parte / corte_hook(i))))   # thing (more shots / photos of it)
                         sub = []
                         for _ in range(mais):
                             cl = pega_shots(x, parte / mais + .3, 1) if com_video and livres.get(x) else []
@@ -3166,7 +3230,7 @@ def montar(bl, blocos_ok, h, plano, shots, fotos, duracoes=None):
                     hook_fotos.update(it["img"] for it in itens if it.get("img"))
             elif i < h:                                                 # the hook: a new picture every ~2.2 s
                 seg_real = duracoes[i] if duracoes else len(t.split()) / PALAVRAS_POR_S
-                n = max(2, min(12, math.ceil(seg_real / CORTE_HOOK_S)))  # the block's real length, not its word count
+                n = max(2, min(12, math.ceil(seg_real / corte_hook(i))))  # the block's real length, not its word count
                 clip = lambda s: {"clip": [(s["src"], s["ss"], min(s["len"], 4.0), s["vf"])]}
                 no_bloco = {}
 
@@ -3531,6 +3595,7 @@ def main():
         except Exception as e:                                        # noqa: BLE001 - blindagem: no promise, as before
             FICHA.clear()
             LOG(f"  promessa: {type(e).__name__} {str(e)[:100]} — segue como antes")
+    edicao_do_video(Path(a.txt).parent, work)      # 31/dez: a different edit every video, inside the same style
     texto, notas = tira_notas(Path(a.txt).read_text(encoding="utf-8"))
     bl = blocos(texto, *tamanho_bloco(work))
     NOTAS.clear()

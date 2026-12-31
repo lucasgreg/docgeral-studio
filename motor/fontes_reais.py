@@ -16,7 +16,17 @@ from pathlib import Path
 
 import filtro_adulto
 
-UA = {"User-Agent": "DocGeralStudio/1.0 (documentary research; real archive photos)"}
+def _contato():
+    """E-mail ou pagina que o dono escolheu mostrar ao Wikimedia (dados/wikimedia_contato.txt). Sem isso o limite
+    deles e de 10 consultas por minuto; com contato, 200."""
+    try:
+        return (Path(__file__).resolve().parent.parent / "dados" / "wikimedia_contato.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+UA = {"User-Agent": "DocGeralStudio/1.0 (documentary research; real archive photos"
+                    + (f"; {_contato()}" if _contato() else "") + ")"}
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 IA_SEARCH, IA_META, IA_DL = "https://archive.org/advancedsearch.php", "https://archive.org/metadata", "https://archive.org/download"
 LIXO = re.compile(r"\b(die-?cast|scale model|model kit|replica|toy|lego|funko|poster|t-?shirt|mug|sticker|decal|for sale|"
@@ -41,8 +51,16 @@ def _get(url, params=None, timeout=40, tentativas=3):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError:
-            raise                                               # a refusal: this search is skipped, no waiting
+        except urllib.error.HTTPError as e:                     # 30/dez: "muitas consultas" = esperar o que o site pede
+            if e.code not in (429, 503) or k == tentativas - 1:
+                raise
+            try:
+                pede = float(e.headers.get("Retry-After") or 5)
+            except ValueError:
+                pede = 5.0
+            if pede > 90 or not _pode_esperar(pede):
+                raise
+            _PAUSA[host] = time.time() + pede + 1               # todas as buscas desse site esperam juntas
 
 
 _PAUSA, _TRAVAS = {}, {}        # per site: the moment its next call may go, and the lock that keeps its calls one at a time
@@ -63,8 +81,16 @@ def _limpa_html(s):
 
 # 28/dez: o Commons responde "busca ocupada" como um JSON comum com "error": era lido como "nao ha fotos" e o video
 # inteiro virava imagem de IA, sem aviso.
-FALHAS = [0]                    # buscas que ficaram sem resposta neste processo (o diretor avisa)
-_SEM_ESPERA = [0.0]             # depois de uma falha, por 2 min as proximas nao esperam (nunca arrasta o video)
+FALHADAS = set()                # buscas que ficaram sem resposta neste processo (o diretor repete no fim e avisa)
+_ESPERADO = [0.0]               # segundos ja gastos esperando o site
+ESPERA_MAX = 600                # teto por video: nunca arrasta mais que isso
+
+
+def _pode_esperar(s):
+    if _ESPERADO[0] + s > ESPERA_MAX:
+        return False
+    _ESPERADO[0] += s
+    return True
 
 
 class Ocupado(Exception):
@@ -73,15 +99,20 @@ class Ocupado(Exception):
 
 def _commons_api(params):
     import time
-    esperas = [] if time.time() < _SEM_ESPERA[0] else [4, 10]
+    esperas = [3, 8, 15]
+    q = params.get("gsrsearch", "")
     while True:
-        d = _get(COMMONS, params)
+        try:
+            d = _get(COMMONS, params)
+        except Exception:
+            FALHADAS.add(q)
+            raise
         codigo = str((d.get("error") or {}).get("code") or "")
         if not re.search(r"busy|ratelimit|maxlag|timeout", codigo):
+            FALHADAS.discard(q)
             return d
-        if not esperas:
-            _SEM_ESPERA[0] = time.time() + 120
-            FALHAS[0] += 1
+        if not esperas or not _pode_esperar(esperas[0]):
+            FALHADAS.add(q)
             raise Ocupado(codigo)
         time.sleep(esperas.pop(0))
 
@@ -181,7 +212,8 @@ def buscar(q, tipo="foto", n=8, largura=1920):
             got += fonte()                                      # cost the other one's photos
         except Exception:                                       # noqa: BLE001
             pass
-    for curta in ([] if got else _mais_curtas(q)):              # nada: a mesma busca com menos palavras
+    recusou = f"{q} filetype:bitmap" in FALHADAS
+    for curta in ([] if got or recusou else _mais_curtas(q)):              # nada: a mesma busca com menos palavras
         try:
             got = commons(curta, n, largura=largura)
         except Exception:                                       # noqa: BLE001

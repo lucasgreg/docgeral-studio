@@ -6,6 +6,7 @@
 #   K89 two portraits
 # The automatic layer (selo/marca) puts captions, years, figures, date boxes, frames and wipes over footage LOCALLY.
 import json
+import os
 import re
 
 import doc_pecas as P
@@ -482,6 +483,18 @@ def _frase(texto, chave):
     return frase if 3 <= len(frase) <= 30 else ws[i]
 
 
+def ed(chave, padrao):
+    """This video's edit (variacao.py, DG_ED); without it, the look as measured."""
+    try:
+        return json.loads(os.environ.get("DG_ED") or "{}").get(chave, padrao)
+    except ValueError:
+        return padrao
+
+
+CORES_ED = {"ouro-vermelho": (OURO, VERM), "vermelho-ouro": (VERM, OURO), "ambar-carmim": ("#E8871E", "#A51D33"),
+            "ouro-petroleo": (OURO, "#1F7A74")}
+
+
 def marca(blocos, textos):
     """Decide, without any AI, what lands over each footage block: a figure, a year, a date box, keywords; which ones are
     shown as a framed archive tape, and where the diagonal wipe goes. Writes b["selo"] in place."""
@@ -492,9 +505,10 @@ def marca(blocos, textos):
             continue
         n_cena += 1
         s = {}
-        if n_cena % 7 == 4:
+        cm, cc = int(ed("moldura_cada", 7)), int(ed("cortina_cada", 9))
+        if n_cena % cm == cm // 2 + 1:
             s["moldura"] = True
-        if i and i % 9 == 0:
+        if i and i % cc == 0:
             s["wipe"] = True
         if not (b.get("manchetes") or b.get("titulo") or b.get("abertura")):
             din = _DINHEIRO.search(t)
@@ -509,7 +523,10 @@ def marca(blocos, textos):
                 s.update(tipo="caixa", titulo=mes.group(0).strip(), diz=mes.group(3))
             elif ano and ano.group(1) not in anos:
                 anos.add(ano.group(1))
-                s.update(tipo="ano", valor=ano.group(1), diz=ano.group(1))
+                if ed("ano", "gigante") == "caixa":
+                    s.update(tipo="caixa", titulo=ano.group(1), diz=ano.group(1))
+                else:
+                    s.update(tipo="ano", valor=ano.group(1), diz=ano.group(1))
             elif i - ultimo >= 2:
                 f = _frase(t, b.get("key"))
                 if f:
@@ -539,17 +556,36 @@ def selo(s, words, dur):
             break
     t0 = round(max(.1, t0), 2)
     tipo = s.get("tipo")
+    pos = ed("posicao", "esquerda")
+    a, b = CORES_ED.get(ed("cores", ""), (OURO, VERM))
     sombra = "<div style='position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 48%,rgba(0,0,0,.6) 100%);z-index:20'></div>"
+    if pos == "alto":
+        sombra = "<div style='position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,0) 48%,rgba(0,0,0,.6) 100%);z-index:20'></div>"
     if tipo == "cifra":
-        return sombra + cifra(s["valor"], s.get("rotulo") or "", y=730, size=180, t0=t0)
+        return sombra + _lado(cifra(s["valor"], s.get("rotulo") or "", y=110 if pos == "alto" else 730, size=180, t0=t0), pos)
     if tipo == "ano":
-        return ("<div style='position:absolute;inset:0;background:rgba(0,0,0,.28);z-index:20'></div>" + ano_gigante(s["valor"], t0=t0))
+        return ("<div style='position:absolute;inset:0;background:rgba(0,0,0,.28);z-index:20'></div>"
+                + ano_gigante(s["valor"], t0=t0).replace(VERM, b))
     if tipo == "caixa":
-        return caixa(s["titulo"], t0=t0)
+        h = caixa(s["titulo"], t0=t0)
+        return _lado(h.replace("top:890px", "top:90px") if pos == "alto" else h, pos)
     if tipo == "palavras":
-        cor = s.get("cor") or OURO
-        return sombra + marcado(s.get("linhas") or [], 100, 1010, cores=[cor, VERM if cor == OURO else OURO], t0=t0)
+        cor = b if s.get("cor") == VERM else a
+        h = marcado(s.get("linhas") or [], 100, 420 if pos == "alto" else 1010, cores=[cor, b if cor == a else a], t0=t0)
+        traco = ed("traco", "faixa")
+        if traco != "faixa":
+            alt = re.search(r"bottom:2px;height:(\d+)px", h)
+            n = int(alt.group(1)) if alt else 30
+            h = re.sub(r"bottom:2px;height:\d+px", f"bottom:-4px;height:10px" if traco == "sublinhado" else f"bottom:4px;height:{n * 3}px", h)
+        return sombra + _lado(h, pos)
     return ""
+
+
+def _lado(h, pos):
+    """The overlay mirrored to the right side."""
+    if pos != "direita":
+        return h
+    return re.sub(r"position:absolute;left:(90|100)px;", r"position:absolute;right:\1px;text-align:right;", h)
 
 
 def moldura(body):
@@ -559,13 +595,22 @@ def moldura(body):
         return body
     cena = m.group(0)
     fundo = cena.replace("<div class='full'>", "<div class='full' style='filter:blur(26px) brightness(.45)'>", 1)
-    frente = ("<div style='position:absolute;left:300px;top:100px;width:1320px;height:880px;border:8px solid #EDE8DA;overflow:hidden;"
+    borda = {"inclinada": "border:14px solid #EDE8DA;transform:rotate(-2.2deg)",
+             "dupla": f"border:4px solid #EDE8DA;outline:3px solid {CORES_ED.get(ed('cores', ''), (OURO, VERM))[0]};outline-offset:14px"
+             }.get(ed("moldura", "reta"), "border:8px solid #EDE8DA")
+    frente = (f"<div style='position:absolute;left:300px;top:100px;width:1320px;height:880px;{borda};overflow:hidden;"
               f"box-shadow:0 40px 90px #000'>{cena}</div>")
     return body[:m.start()] + fundo + frente + body[m.end():]
 
 
 def wipe(t0=0.0):
-    """The slanted black wipe that uncovers the new scene."""
+    """The slanted black wipe that uncovers the new scene (this video's direction)."""
+    modo = ed("cortina", "diagonal")
+    if modo == "de-baixo":
+        return ("<div id='wipe' style='position:absolute;left:-10%;width:120%;height:130%;top:-15%;background:#000;transform:skewY(-6deg);z-index:60'></div>"
+                + _js(f"var u=Math.max(0,Math.min(1,(t-{t0})/.38));var e=document.getElementById('wipe');"
+                      "e.style.top=(-15-150*u*u*(3-2*u))+'%';e.style.display=u>=1?'none':'block';"))
     return ("<div id='wipe' style='position:absolute;top:-10%;height:120%;left:-20%;width:140%;background:#000;transform:skewX(-12deg);z-index:60'></div>"
             + _js(f"var u=Math.max(0,Math.min(1,(t-{t0})/.38));var e=document.getElementById('wipe');"
-                  "e.style.left=(-20+165*u*u*(3-2*u))+'%';e.style.display=u>=1?'none':'block';"))
+                  + ("e.style.left=(-20-165*u*u*(3-2*u))+'%';" if modo == "inversa" else "e.style.left=(-20+165*u*u*(3-2*u))+'%';")
+                  + "e.style.display=u>=1?'none':'block';"))

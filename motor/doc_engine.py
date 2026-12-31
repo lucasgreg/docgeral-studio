@@ -254,13 +254,16 @@ def _foot():
 # ── the hook: cuts inside a block, sounds on cue, the title card ──────────────────────────────────────
 def _cortes(ws, s0, dur, n):
     """n-1 cut times inside a block, each where a word starts, spread as evenly as the words allow (>= .8 s apart)."""
+    import variacao
     starts = [w[1] - s0 - .05 for w in ws]
     cuts, last = [], 0.0
+    r = variacao.acaso("cortes", round(s0, 2))                         # 31/dez: never equal slices
+    pesos = [r.uniform(.45, 1.7) if r else 1.0 for _ in range(n)]
     for k in range(1, n):
         ok = [t for t in starts if t > last + .8 and t <= dur - .8]
         if not ok:
             break
-        last = min(ok, key=lambda t: abs(t - dur * k / n))
+        last = min(ok, key=lambda t: abs(t - dur * sum(pesos[:k]) / sum(pesos)))
         cuts.append(round(last, 3))
     return cuts
 
@@ -860,6 +863,11 @@ def _legenda_antiga(it):
     return fonte_da_cena(it)
 
 
+def _ed(chave, padrao):
+    import variacao
+    return variacao.ed(chave, padrao)
+
+
 def _cena_antiga(i, b, ws, s0, dur, clip, caps, fx):
     import doc_pecas10 as P10
     seq = b.get("seq")
@@ -873,7 +881,7 @@ def _cena_antiga(i, b, ws, s0, dur, clip, caps, fx):
         t2 = limites[j + 1] if j + 1 < len(limites) else dur
         if j == pula:
             continue
-        if (i % 6 == 1 and pula < 0 and j + 1 < len(itens) and (i or j) and parada(it) and parada(itens[j + 1])
+        if (i % int(_ed("par_cada", 6)) == 1 and pula < 0 and j + 1 < len(itens) and (i or j) and parada(it) and parada(itens[j + 1])
                 and it.get("img") != itens[j + 1].get("img")
                 and (limites[j + 2] if j + 2 < len(limites) else dur) - t0 <= 5):           # a pair side by side, now and then
             pula = j + 1

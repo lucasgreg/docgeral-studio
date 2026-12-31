@@ -103,6 +103,15 @@ def prepara(tema="dia"):
 
 
 # ── which block gets what ────────────────────────────────────────────────────────────────────────────
+def _camada(nome):
+    """This video's edit may keep only some layers (variacao.py: nenhum | poeira | luz | poeira+luz | completo)."""
+    import variacao
+    ef = variacao.ed("efeitos")
+    if not ef or ef == "completo":
+        return True
+    return nome in ef.split("+")
+
+
 def plano(B, durs, hook=None, tema="dia"):
     """{block: {"in"/"out": flip, "vint": True}} — the same answer for the same roteiro (a re-render of a
     few blocks keeps its neighbours' flashes)."""
@@ -114,6 +123,8 @@ def plano(B, durs, hook=None, tema="dia"):
     limpo = lambda b: foto(b) and not b.get("seq") and not b.get("titulo")                   # noqa: E731
     if NARRATIVA:
         return _plano_narrativa(B, durs, h, foto, limpo, fx)
+    import variacao
+    luz_cada, velho_cada = int(variacao.ed("luz_cada", LEAK_EVERY)), int(variacao.ed("velho_cada", VINTAGE_EVERY))
     cands, ultimo, n_luz = 0, -1e9, 0
     t = 0.0
     for i in range(1, len(B)):
@@ -121,7 +132,7 @@ def plano(B, durs, hook=None, tema="dia"):
         if not (foto(B[i - 1]) and foto(B[i]) and durs[i - 1] >= 1.0 and durs[i] >= 1.0):
             continue
         cands += 1
-        if B[i].get("titulo") or (cands % LEAK_EVERY == 0 and t - ultimo >= LEAK_GAP):
+        if _camada("luz") and (B[i].get("titulo") or (cands % luz_cada == 0 and t - ultimo >= LEAK_GAP)):
             flip = n_luz % 4
             fx[i - 1]["out"], fx[i]["in"] = flip, flip
             ultimo, n_luz = t, n_luz + 1
@@ -130,7 +141,7 @@ def plano(B, durs, hook=None, tema="dia"):
         if i <= h or not limpo(b):
             continue
         n_foto += 1
-        if n_foto % VINTAGE_EVERY == VINTAGE_EVERY - 1:
+        if _camada("velho") and n_foto % velho_cada == velho_cada - 1:
             fx[i]["vint"] = True
     return fx
 
@@ -182,7 +193,7 @@ def camadas(i, fx, dur, fita=False, crt=False):
     if crt and "crt" in _ok:
         out += _img("crt", "", v0=-(i * 1.7 % 3), loop=True)
     grao = "fita" if fita else "poeira"
-    if grao in _ok:
+    if grao in _ok and _camada("poeira"):
         out += _img(grao, "mix-blend-mode:screen;", v0=-(i * 7.3 % 12 if fita else i * 7.3 % 30), loop=True)
     luz = f"mix-blend-mode:screen;filter:brightness({LEAK_STRENGTH});"
     if "in" in fx and "luz_b" in _ok:
