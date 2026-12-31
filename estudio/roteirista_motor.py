@@ -2,6 +2,7 @@
 pesquisa (paralela) -> plano -> [capitulo -> revisao -> correcao] em paralelo -> montagem.
 Sem dependencias externas (so biblioteca padrao do Python)."""
 import glob
+import hashlib
 import estruturas as ESTR
 import random
 import json, math, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
@@ -2959,6 +2960,21 @@ def divide_original(texto, n):
     return [" ".join(pal[i * tam: (i + 1) * tam if i < n - 1 else len(pal)]) for i in range(n)]
 
 
+# 31/dez: a fidelidade e um APOIO. Media (padrao) guarda o motor; Leve so a promessa e o tom; Forte = FIDELIDADE acima.
+FIDELIDADE_APOIO = """MODO FIDELIDADE NARRATIVA {nivel} (a referencia e APOIO, nao molde):
+Voce recebe o roteiro de REFERENCIA de um video que explodiu em views. Entenda POR QUE ele funcionou; nao traduza, nao copie frases.
+FICA: {fica}
+MUDA (e proprio deste video): {muda}
+Fatos, exemplos, lugares, numeros e redacao sao SEMPRE os do novo assunto, tirados da ficha. NAO invente nem force equivalencias.
+"""
+FIDELIDADE_MEDIA = FIDELIDADE_APOIO.format(
+    nivel="MEDIA", fica="a promessa do titulo e como ela e cumprida; o conflito central, a tese e a natureza da abordagem (denuncia continua "
+    "denuncia, decadencia continua decadencia); o que prende o espectador; a tensao crescendo ate uma revelacao.",
+    muda="o tipo de abertura, a ordem das partes do meio, o tipo de final, as viradas e os exemplos - siga a ESTRUTURA sorteada para este video.")
+FIDELIDADE_LEVE = FIDELIDADE_APOIO.format(
+    nivel="LEVE", fica="somente a promessa do titulo, o tom e o tipo de curiosidade que prende o espectador.",
+    muda="todo o desenho: conducao, abertura, sequencia, viradas, ritmo e final - siga a ESTRUTURA sorteada para este video.")
+
 
 # ============================================================ LISTA DO TITULO (24/nov)
 # Titulo com numero ("9 aldeias...", "7 coisas...") PROMETE uma lista. Antes: 3 pesquisas genericas e a IA montava os itens com o
@@ -4551,8 +4567,16 @@ def generate(job, cfg):
             per = round(total / n)
         orig_chunks = divide_original(original, n)
     fid = bool(job.get("fidelidade"))
+    nivel = (job.get("nivel_fidelidade") or "media") if fid else ""
+    if nivel not in ("", "leve", "media", "forte"):
+        nivel = "media"
+    forte = nivel == "forte"                           # so a Forte amarra cena por cena a referencia
+    txt_fid = {"forte": FIDELIDADE, "media": FIDELIDADE_MEDIA, "leve": FIDELIDADE_LEVE}.get(nivel, "")
     if fid:
-        ctx = FIDELIDADE + "\n" + ctx
+        ctx = txt_fid + "\n" + ctx
+        log(f"fidelidade narrativa: {nivel}")
+    if not forte:
+        orig_chunks = []
 
     rep = None
     ver_stats, aud_stats = {}, {"suspeitas": 0, "corrigidas": 0}              # para o selo de confianca do roteiro
@@ -4729,10 +4753,10 @@ Sem intro/conclusão. NÃO invente.""", cfg, "research", log)
             total = cap
             n = max(2, round(total / cw))
             per = round(total / n)
-            if fid and original:                       # a referencia da a estrutura; o material da o tamanho
+            if forte and original:                     # a referencia da a estrutura; o material da o tamanho
                 orig_chunks = divide_original(original, n)
     # 14/dez: REGUA DA REFERENCIA - pesquisa as cenas/quedas/falas que a referencia tem (so com Fidelidade narrativa)
-    regua_on = bool(fid and original and os.environ.get("DG_ROT_REGUA", "0") == "1")
+    regua_on = bool(forte and original and os.environ.get("DG_ROT_REGUA", "0") == "1")
     moms = []
     if regua_on and job.get("research", True) and not cong:
         stage("momentos da referência")
@@ -4777,7 +4801,7 @@ Sem intro/conclusão. NÃO invente.""", cfg, "research", log)
     if itens:
         linhas_it = "\n".join(f"{k + 1}. {it['nome']} (fatos: " + ", ".join(f['id'] for f in facts if f.get('item') == k) + ")" for k, it in enumerate(itens))
         ITENS_PLANO = (f"\nITENS OBRIGATORIOS ({len(itens)} {info_lista.get('tipo', 'itens')}; criterio do titulo: {info_lista.get('criterio', '')}). "
-                       f"O video percorre EXATAMENTE estes itens (na ordem que {'a referencia' if fid else 'a historia'} pedir: contagem regressiva, etc.), cada um com o NOME EXATO; "
+                       f"O video percorre EXATAMENTE estes itens (na ordem que {'a referencia' if forte else 'a historia'} pedir: contagem regressiva, etc.), cada um com o NOME EXATO; "
                        "NUNCA junte dois itens em um, NUNCA inclua outro lugar/coisa como se fosse da lista (contexto de apoio pode aparecer, mas sem numero de posicao). "
                        + ("Cada capitulo do JSON leva \"items\": [numeros dos itens que ele cobre]. O VIDEO E LONGO PARA POUCOS ITENS: cada item ocupa VARIOS capitulos SEGUIDOS, "
                           "cada capitulo uma camada DIFERENTE (ex.: como comecou, por que, casos concretos, o que deu errado, a virada), com pergunta e recompensa proprias. "
@@ -4791,10 +4815,11 @@ Sem intro/conclusão. NÃO invente.""", cfg, "research", log)
 TITULO DO VIDEO: {title}
 {('NOTAS DO PRODUTOR: ' + extra) if extra else ''}
 DURACAO MAXIMA: {total} palavras narradas (se a ficha sustenta menos, planeje menos).
-{('ROTEIRO DE REFERENCIA (o video que viralizou; base da FORMULA, nao para traduzir):' + chr(10) + original + chr(10) + 'Antes dos capitulos, preencha "winning_formula": 8 a 12 itens curtos dizendo O QUE faz esse roteiro funcionar, OBRIGATORIAMENTE incluindo: (1) CONFLITO CENTRAL (o motor dramatico), (2) TESE e PERSPECTIVA NARRATIVA (angulo: critica, investigacao, denuncia, decadencia, revelacao, etc.), (3) NATUREZA DA ABORDAGEM (o que NÃO mudar: se e denuncia, nao virar inovacao; se e decadencia, nao virar superacao), (4) PROGRESSAO DRAMATICA e ESCALADA EMOCIONAL (como a tensao sobe, picos, jornada do espectador), (5) PROMESSA DO TITULO/THUMBNAIL (expectativa criada e como e cumprida/traida/superada), (6) LOGICA DO CLIMAX E CONCLUSAO (cadeia causal, revelacoes encadeadas, payoff final), (7) mecanismo do hook, (8) ganchos abertos e payoffs nos mesmos pontos, (9) ritmo e tom. No plano, o capitulo k cobre o k-esimo bloco de ~' + str(per) + ' palavras da referencia, na MESMA ordem; em "beats" liste as batidas reais daquele bloco (o que acontece, qual numero, qual virada) ja ADAPTADAS ao publico do canal; "adaptation_map" diz o que trocou e por que — a FUNCAO NARRATIVA de cada beat deve ser preservada, nao o fato em si. Mesmo mecanismo de hook do original, com palavras e exemplos do publico-alvo.') if original else ''}
+{('ROTEIRO DE REFERENCIA (o video que viralizou; base da FORMULA, nao para traduzir):' + chr(10) + original + chr(10) + 'Antes dos capitulos, preencha "winning_formula": 8 a 12 itens curtos dizendo O QUE faz esse roteiro funcionar, OBRIGATORIAMENTE incluindo: (1) CONFLITO CENTRAL (o motor dramatico), (2) TESE e PERSPECTIVA NARRATIVA (angulo: critica, investigacao, denuncia, decadencia, revelacao, etc.), (3) NATUREZA DA ABORDAGEM (o que NÃO mudar: se e denuncia, nao virar inovacao; se e decadencia, nao virar superacao), (4) PROGRESSAO DRAMATICA e ESCALADA EMOCIONAL (como a tensao sobe, picos, jornada do espectador), (5) PROMESSA DO TITULO/THUMBNAIL (expectativa criada e como e cumprida/traida/superada), (6) LOGICA DO CLIMAX E CONCLUSAO (cadeia causal, revelacoes encadeadas, payoff final), (7) mecanismo do hook, (8) ganchos abertos e payoffs nos mesmos pontos, (9) ritmo e tom. No plano, o capitulo k cobre o k-esimo bloco de ~' + str(per) + ' palavras da referencia, na MESMA ordem; em "beats" liste as batidas reais daquele bloco (o que acontece, qual numero, qual virada) ja ADAPTADAS ao publico do canal; "adaptation_map" diz o que trocou e por que — a FUNCAO NARRATIVA de cada beat deve ser preservada, nao o fato em si. Mesmo mecanismo de hook do original, com palavras e exemplos do publico-alvo.') if original and forte else ''}
+{('ROTEIRO DE REFERENCIA (apoio, nao molde e nao para traduzir):' + chr(10) + original + chr(10) + 'Antes dos capitulos, preencha "winning_formula": 4 a 6 itens curtos com o que FICA segundo o modo de fidelidade acima (nao descreva a ordem das cenas nem o tipo de abertura e de final da referencia).') if original and not forte else ''}
 
 Crie o PLANO COMPLETO do roteiro com EXATAMENTE {n} capitulos (ate {per} palavras cada; menos onde a ficha nao sustentar). Pense como estrategista de retencao: cada curiosidade aberta precisa de recompensa.
-{FID_PLANO if fid else ''}
+{FID_PLANO if forte else ''}
 Se ha adaptacao de outra cultura, crie o mapa de adaptacao (original -> equivalente na cultura-alvo).
 
 {'Em cada capitulo, liste em "facts" os IDs (ex.: "F3") dos fatos da ficha que ele vai usar (cada fato em um capitulo so). Cada capitulo so recebera os fatos que voce listar.' if facts else ''}
@@ -4809,10 +4834,17 @@ Responda SOMENTE com JSON:
     if v2:
         plan_prompt = HIERARQUIA + "\n\n" + plan_prompt + "\n" + PLANO_V2 + REGRA_DURACAO
         sorteio = None
-        if not fid:                                    # 31/dez: o estudio sorteia a estrutura; o diretor so escolhe entre 3
+        if not forte:                                  # 31/dez: o estudio sorteia a estrutura; o diretor so escolhe entre 3
             arq_estr = os.path.join(os.path.dirname(DIRS["output"]), "estruturas.json")
-            sorteio, opcoes = ESTR.sorteia(arq_estr, p.get("id"))
-            plan_prompt += curva_instr(ESTR.pedido(opcoes))
+            ref = hashlib.md5(original.encode("utf-8")).hexdigest()[:10] if original else ""
+            if nivel == "media":
+                sorteio, opcoes = ESTR.sorteia_fid(arq_estr, p.get("id"), ref)
+                plan_prompt += curva_instr(ESTR.pedido_fid(opcoes))
+            else:
+                sorteio, opcoes = ESTR.sorteia(arq_estr, p.get("id"))
+                plan_prompt += curva_instr(ESTR.pedido(opcoes))
+                if ref:
+                    ESTR.marca_ref(arq_estr, p.get("id"), sorteio, ref)
             ult = aberturas_e_finais(p.get("id"))
             if ult:
                 plan_prompt += "ABERTURAS E FINAIS JA PUBLICADOS NESTE CANAL (do mais novo ao mais antigo; NAO repita as frases nem as imagens):\n" + ult + "\n"
@@ -4835,10 +4867,11 @@ Responda SOMENTE com JSON:
         est = ESTR.escolhe(arq_estr, p.get("id"), sorteio, plan.get("escolha"))
         if est:
             plan.update(estrutura=est, tipo_abertura=est["abertura"], tipo_final=est["final"])
-            plan["direcao"] = (f"ESTRUTURA DESTE VIDEO: {ESTR.resumo(est)}. A abertura vale no 1o capitulo e o final no ultimo.\n"
+            desenho = ESTR.resumo_fid(est) if "ordem" in est else ESTR.resumo(est)
+            plan["direcao"] = (f"ESTRUTURA DESTE VIDEO: {desenho}. A abertura vale no 1o capitulo e o final no ultimo.\n"
                                + str(plan.get("direcao") or ""))
-            log(f"estrutura deste vídeo: {est['forma']} + {est['abertura']} + {est['final']}")
-    if original and len(orig_chunks) != len(chs):      # o diretor pode devolver outro numero de capitulos
+            log(f"estrutura deste vídeo: {est.get('ordem') or est.get('forma')} + {est['abertura']} + {est['final']}")
+    if forte and original and len(orig_chunks) != len(chs):      # o diretor pode devolver outro numero de capitulos
         orig_chunks = divide_original(original, len(chs))
     for n_c, c_ in enumerate(chs, 1):                  # 27/nov: a IA as vezes devolve numeros como texto ("1", "300 palavras")
         c_["n"] = n_c
@@ -4940,7 +4973,7 @@ Responda SOMENTE com JSON:
     # 11/dez: capitulo ENXUTO: em vez da estrutura mestre crua (10-25 mil caracteres), a direcao ja resolvida pelo diretor + o mapa
     enxuto = v2 and str(plan.get("direcao") or "").strip() and os.environ.get("DG_ROT_CTX_ENXUTO", "1") != "0"
     if enxuto:
-        ctx_cap = ((FIDELIDADE + "\n") if fid else "") + HIERARQUIA + "\n\n" + profile_block(p, bps, None) + "\n\n" + cbloco + \
+        ctx_cap = ((txt_fid + "\n") if fid else "") + HIERARQUIA + "\n\n" + profile_block(p, bps, None) + "\n\n" + cbloco + \
             (("\n\n" + PERSPECTIVA) if info_lista.get("perspectiva") else "") + \
             "\n\nDIRECAO CRIATIVA DESTE VIDEO (voz e tom; siga-a):\n" + str(plan["direcao"]).strip()
         log(f"capítulos com direção consolidada ({len(ctx_cap)} caracteres de contexto, antes {len(ctx)})")
@@ -5102,7 +5135,7 @@ Batidas (em ordem): {json.dumps(beats_sem_secoes(c.get('beats'), first and (plan
 {cta_instr(c['n'])}
 {sub_instr(c['n'])}
 {itens_instr(c)}
-{'' if fid else ganchos_instr(c)}
+{'' if forte else ganchos_instr(c)}
 {PRECISAO}
 {ja}
 {extra_fix}

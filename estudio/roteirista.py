@@ -897,7 +897,7 @@ def gerar(d):
         return {"erro": "a «Lista obrigatória» vale para um título por vez: deixe só um título neste lote."}
     proximos = (d.get("proximos") or "").split("\n")     # uma linha por titulo, na mesma ordem; vazia = sem proximo video
     for ordem, titulo in enumerate(titulos, 1):
-        args_g = {"proximo": proximos[ordem - 1].strip() if ordem <= len(proximos) else "", "lista": lista_txt, "fidelidade": fid, "base_texto": base_texto, "profile": c, "blueprints": bps, "words": d.get("palavras"),
+        args_g = {"proximo": proximos[ordem - 1].strip() if ordem <= len(proximos) else "", "lista": lista_txt, "fidelidade": fid, "nivel_fidelidade": d.get("nivel") or "media", "base_texto": base_texto, "profile": c, "blueprints": bps, "words": d.get("palavras"),
                   "qa": d.get("qa", True), "research": d.get("pesquisa", True), "extra": d.get("extra", ""), "venda": venda, "cta_config": cta_config}
 
         def fn(job, log, etapa, titulo=titulo, args_g=args_g):

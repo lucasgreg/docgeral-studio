@@ -141,3 +141,68 @@ def pedido(opcoes):
 
 def resumo(o):
     return f"conducao {o['forma']} ({FORMAS[o['forma']]}); abertura {o['abertura']} ({ABERTURAS[o['abertura']]}); final {o['final']} ({FINAIS[o['final']]})"
+
+
+# ── Fidelidade narrativa como APOIO (31/dez): a referencia da o motor; a ordem do meio, a abertura e o final sao sorteados,
+#    com memoria por referencia (o 2o e o 3o video da mesma referencia nao podem sair como o 1o).
+MESMA_ORDEM = "Como na referencia"
+ORDENS = {
+    MESMA_ORDEM: "o meio segue a ordem das partes da referencia",
+    "Comeca pela queda": "o meio abre no pior momento e depois mostra como se chegou ate ele",
+    "Investigacao": "o meio e uma investigacao: cada parte e uma pista que responde uma duvida e abre outra",
+    "Volta no tempo": "do presente para tras ate a origem, e so entao o desfecho",
+    "Duas frentes": "o meio alterna duas linhas (duas pessoas, dois lados ou duas epocas) ate elas se cruzarem",
+    "Do efeito a causa": "cada parte mostra primeiro a consequencia e depois o que a causou",
+    "Degraus": "do menos grave ao mais grave, cada parte sobe um degrau",
+    "Por temas": "cada parte e um lado diferente do assunto, sem seguir as datas",
+}
+
+
+def sorteia_fid(arq, canal, ref):
+    """-> (id, [3 combinacoes {ordem, abertura, final}]). 1o video da referencia: ordem dela; depois, nunca a mesma."""
+    with _TRAVA:
+        d = _le(arq)
+        hist = d.get(canal or "-") or []
+        usados = [h["escolhida"] for h in hist if h.get("escolhida")]
+        pend = [o for h in hist if not h.get("escolhida") and time.time() - h.get("ts", 0) < 2 * 3600 for o in h.get("opcoes") or []]
+        desta = [h.get("escolhida") or (h.get("opcoes") or [{}])[0] for h in hist
+                 if h.get("ref") == ref and (h.get("escolhida") or time.time() - h.get("ts", 0) < 2 * 3600)]
+        cols = []
+        for k, tab in (("abertura", ABERTURAS), ("final", FINAIS)):
+            cols.append(_tres(list(tab), [u.get(k) for u in usados], {o.get(k) for o in pend} | {u.get(k) for u in desta}))
+        if not desta:
+            ordens = [MESMA_ORDEM] * 3
+        else:
+            ja = [u.get("ordem") for u in desta]
+            livres = [x for x in ORDENS if x != MESMA_ORDEM and x not in ja]
+            if len(livres) < 3:                       # a referencia ja usou quase todas: descansam as mais recentes
+                livres = [x for x in ORDENS if x != MESMA_ORDEM and x not in ja[-4:]]
+            ordens = random.sample(livres, 3)
+        opcoes = [dict(zip(("ordem", "abertura", "final"), t)) for t in zip(ordens, *cols)]
+        sid = uuid.uuid4().hex[:12]
+        d[canal or "-"] = (hist + [{"id": sid, "ts": time.time(), "ref": ref, "opcoes": opcoes}])[-HISTORICO:]
+        _grava(arq, d)
+    return sid, opcoes
+
+
+def marca_ref(arq, canal, sid, ref):
+    """O nivel Leve usa o sorteio normal; anota de qual referencia saiu, para os niveis se enxergarem."""
+    with _TRAVA:
+        d = _le(arq)
+        for h in d.get(canal or "-") or []:
+            if h.get("id") == sid:
+                h["ref"] = ref
+                _grava(arq, d)
+
+
+def pedido_fid(opcoes):
+    linhas = "\n".join(
+        f"{i}) ORDEM DO MEIO: {o['ordem']} ({ORDENS[o['ordem']]}). ABERTURA: {o['abertura']} ({ABERTURAS[o['abertura']]}). "
+        f"FINAL: {o['final']} ({FINAIS[o['final']]})." for i, o in enumerate(opcoes, 1))
+    return ("ESTRUTURA OBRIGATORIA DESTE VIDEO: escolha UMA das 3 combinacoes abaixo (a que os fatos da ficha sustentam melhor) e "
+            "planeje o video inteiro nela. Ela vale mais que a abertura, a ordem e o final da referencia.\n" + linhas + "\n")
+
+
+def resumo_fid(o):
+    return (f"ordem do meio: {o['ordem']} ({ORDENS[o['ordem']]}); abertura {o['abertura']} ({ABERTURAS[o['abertura']]}); "
+            f"final {o['final']} ({FINAIS[o['final']]})")
