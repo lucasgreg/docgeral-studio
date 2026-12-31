@@ -10,22 +10,41 @@ import random
 from pathlib import Path
 
 HIST = Path(__file__).resolve().parent.parent / "dados" / "edicao.json"
-PROPRIOS = ("casofile", "antigo")        # visuais com jeito proprio de montar: nao trocam abertura/transicao
-
-
 def eixos(tema, ritmo, video_pct):
-    """O que pode variar neste estilo: {eixo: [opcoes]}."""
+    """O que pode variar neste estilo: {eixo: [opcoes]}. Visual novo ou estilo novo cai na regra geral."""
     ritmos = {"simples": ["simples", "equilibrado"], "intenso": ["intenso", "equilibrado"]}.get(ritmo, ["equilibrado", "intenso", "simples"])
     e = {"ritmo": ritmos,
          "video_pct": sorted({max(10, min(100, video_pct + d)) for d in (-15, -7, 0, 7, 15)}),
-         "corte_hook": [1.7, 2.0, 2.3, 2.6],
-         "efeitos": ["nenhum", "poeira", "luz", "poeira+luz", "completo"],   # nem todo video tem efeito
-         "luz_cada": [2, 3, 4, 6],
-         "velho_cada": [6, 9, 13],
-         "movimentos": ["muitos", "poucos", "nenhum"]}
+         "corte_hook": [1.7, 2.0, 2.3, 2.6]}
+    if tema == "antigo":                                     # arquivo antigo: so o que nao tira a cara dele
+        e.update({"efeitos": ["nenhum", "poeira"], "par_cada": [4, 6, 9], "zoom_antigo": [1.07, 1.13, 1.2, 1.28],
+                  "transicoes": ["corte", "corte+corte+fade", "corte+fade", "corte+corte+desfoque"],
+                  "cor": ["neutro", "contraste", "suave"], "grao": [0.06, 0.11, 0.18]})
+        return e
+    e.update({"efeitos": ["nenhum", "poeira", "luz", "poeira+luz", "completo"],     # nem todo video tem efeito
+              "luz_cada": [2, 3, 4, 6], "velho_cada": [6, 9, 13],
+              "movimentos": ["muitos", "poucos", "nenhum"],
+              "fotos": ["aproximar", "afastar", "lados", "vertical", "calmo", "misto"],
+              "enquadre": ["nenhum", "moldura", "barras", "polaroide", "lado", "detalhe", "triptico",
+                           "moldura+barras", "lado+detalhe", "polaroide+triptico", "detalhe+barras"],
+              "enquadre_cada": [3, 5, 8],
+              "cor": ["neutro", "quente", "frio", "contraste", "suave", "desbotado", "forte"],
+              "grao": [0.04, 0.1, 0.18, 0.28],
+              "entrada": ["subir", "lado", "zoom", "surgir"],
+              "titulo_pos": ["centro", "alto", "baixo"],
+              "pele": ["limpa", "grade", "pontos", "listras", "borda", "cantos"],
+              "hook": ["classico", "manchetes", "impacto", "cinema", "foto", "pergunta", "rapida", "longa"],
+              "transicoes": ["corte", "corte+fade", "corte+flash", "corte+zoom", "deslizar+voltar+corte", "subir+corte+corte",
+                             "desfoque+corte+fade", "afastar+corte+crescer", "cortina+corte+persiana", "circulo+corte+corte",
+                             "clarear+corte+fade", "zoom+flash+corte", "deslizar+desfoque+corte", "fade+crescer+corte"],
+              "fonte": ["inter", "barlow", "garamond", "maquina"]})
     if tema == "casofile":
         e.update({"efeitos": ["nenhum", "poeira", "luz", "poeira+luz"],
-                  "hook": ["classico", "cinema"],
+                  "hook": ["classico", "cinema", "foto", "pergunta", "rapida", "longa"],
+                  "transicoes": ["corte", "corte+corte+fade", "corte+corte+flash", "corte+corte+desfoque", "corte+cortina+corte"],
+                  "enquadre": ["nenhum", "barras", "lado", "detalhe", "triptico", "lado+barras"],
+                  "cor": ["neutro", "quente", "contraste", "desbotado"],
+                  "pele": ["limpa", "grade", "borda", "cantos"],
                   "posicao": ["esquerda", "direita", "alto"],
                   "traco": ["faixa", "sublinhado", "bloco"],
                   "cores": ["ouro-vermelho", "vermelho-ouro", "ambar-carmim", "ouro-petroleo"],
@@ -34,12 +53,7 @@ def eixos(tema, ritmo, video_pct):
                   "cortina": ["diagonal", "inversa", "de-baixo"],
                   "cortina_cada": [7, 9, 12],
                   "ano": ["gigante", "caixa"]})
-    elif tema == "antigo":                                   # o arquivo antigo aceita so a poeira
-        e.update({"efeitos": ["nenhum", "poeira"], "par_cada": [4, 6, 9]})
-        del e["movimentos"], e["luz_cada"], e["velho_cada"]
-    else:
-        e.update({"hook": ["classico", "manchetes", "impacto", "cinema"],
-                  "transicao": ["corte", "flash", "zoom", "misto"]})
+        del e["fonte"]
     return e
 
 

@@ -2791,7 +2791,7 @@ def edicao_do_video(pasta, work):
     if not c:
         return
     HOOK_MODO = os.environ.get("DG_HOOK", "classico")
-    CORTE_HOOK_S = {"impacto": 1.4, "cinema": 1.6}.get(HOOK_MODO, c.get("corte_hook", 2.2))
+    CORTE_HOOK_S = {"impacto": 1.4, "cinema": 1.6, "rapida": 1.15, "longa": 4.0}.get(HOOK_MODO, c.get("corte_hook", 2.2))
     VIDEO_PCT = max(0, min(100, int(os.environ.get("DG_VIDEO_PCT", "100"))))
 
 
@@ -3820,6 +3820,13 @@ def main():
     ex_m.shutdown()
     if HOOK_MODO in ("manchetes", "impacto") and h < len(B):
         B[h]["titulo_estilo"] = "manchete"
+    if HOOK_MODO == "foto" and B:                    # 31/dez: the first picture as a print that grows to full screen
+        B[0]["abertura"] = "foto"
+    if HOOK_MODO == "pergunta":                      # 31/dez: the hook's spoken question, big over the picture
+        for i in range(min(h, len(B))):
+            if "?" in bl[i] and B[i].get("k") == "cena":
+                B[i]["abertura"] = "pergunta"
+                break
     if HOOK_MODO == "cinema":                        # Mac (14/nov): the hook SHOWS - pictures only, punch on every cut
         for b in B[:h]:
             b["sem_legenda"] = True

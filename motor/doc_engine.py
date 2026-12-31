@@ -38,6 +38,8 @@ from doc_pecas import A  # noqa: E402
 
 TEMA = os.environ.get("DOCGERAL_TEMA", "dia")
 DP.set_theme(TEMA)
+import variar_visual as _VV  # noqa: E402
+_VV.fontes(DP.FACES, TEMA)                        # 31/dez: this video's title and label letters
 _L = (os.environ.get("CADERNO_LANG") or "pt").strip().lower()      # every language the studio makes (the script's own)
 DP.LOC = {"en": "en-US", "es": "es-ES", "pt": "pt-BR"}.get(_L, _L if re.match(r"^[a-z]{2}$", _L) else "pt-BR")
 # AI image prompts: always use the natural "dia" style (bright, clean, true-to-life) so images work well
@@ -335,14 +337,16 @@ def _camada(item, t0, t2, dur):
 
 def titulo(txt, sub="", t0=.15, fica=3.4):
     """The episode's title card over the picture: big spaced letters, a thin amber rule, the subtitle; lands on a hit."""
+    import variar_visual as VV
+    dy, entra = VV.titulo_estilo()
     s = DP.fit(txt, 1500, 150, floor=90)
     return (f"<div class='cap' data-t0='{t0}' data-t2='{t0 + fica:.2f}' style='position:absolute;inset:0;z-index:45;opacity:0;"
             f"background:radial-gradient(ellipse at center,rgba(0,0,0,.45),rgba(0,0,0,.1) 70%)'>"
-            f"<div class='sans' {A('rise', t0, .8)} style='left:0;width:{DP.W}px;top:{430 - s // 2}px;text-align:center;"
+            f"<div class='sans' {A(entra, t0, .8)} style='left:0;width:{DP.W}px;top:{430 + dy - s // 2}px;text-align:center;"
             f"font-size:{s}px;letter-spacing:.14em;color:#fff;text-shadow:0 6px 30px rgba(0,0,0,.7)'>{txt}</div>"
-            f"<div {A('wipe', round(t0 + .35, 2), .6)} style='position:absolute;left:{DP.W // 2 - 90}px;top:{450 + s // 2}px;"
+            f"<div {A('wipe', round(t0 + .35, 2), .6)} style='position:absolute;left:{DP.W // 2 - 90}px;top:{450 + dy + s // 2}px;"
             f"width:180px;height:5px;background:{DP.AMBAR}'></div>"
-            f"<div class='cond' {A('rise', round(t0 + .5, 2), .7)} style='left:0;width:{DP.W}px;top:{480 + s // 2}px;"
+            f"<div class='cond' {A('rise', round(t0 + .5, 2), .7)} style='left:0;width:{DP.W}px;top:{480 + dy + s // 2}px;"
             f"text-align:center;font-size:36px;letter-spacing:.3em;color:{DP.IVORY}'>{sub}</div></div>" + _som(t0, "hit"))   # (sounds inside a .cap are ignored)
 
 
@@ -377,7 +381,7 @@ def manchete(m, ws, s0, dur):
     if not txt:
         return ""
     if lugar:
-        return (f"<div class='cap' data-t0='{t0:.2f}' data-t2='{t2:.2f}' style='position:absolute;left:0;top:858px;width:{DP.W}px;"
+        return (f"<div class='cap' data-t0='{t0:.2f}' data-t2='{t2:.2f}' style='position:absolute;left:0;top:{150 if _ed('titulo_pos', '') == 'alto' else 858}px;width:{DP.W}px;"
                 f"text-align:center;z-index:44;opacity:0'><span {A('wipe', round(t0, 2), .45)} style='display:inline-block;"
                 f"background:{AMARELO};color:#111;font-family:Cond;font-size:54px;line-height:1;padding:10px 22px 7px;"
                 f"box-shadow:0 4px 18px rgba(0,0,0,.35)'>{txt}</span></div>")
@@ -588,12 +592,20 @@ TRANSICAO = os.environ.get("DG_TRANSICAO", "corte")
 
 def tipo_transicao(i):
     """corte | flash | zoom | misto (zoom, flash, corte in turn)."""
+    import variar_visual as VV
+    sorteada = VV.transicao_do_bloco(i)                       # 31/dez: this video's own set of transitions
+    if sorteada:
+        return sorteada
     t = TRANSICAO if TRANSICAO in ("corte", "flash", "zoom", "misto") else "corte"
     return ("zoom", "flash", "corte")[i % 3] if t == "misto" else t
 
 
 def transicao(tipo, t0=0.0):
     """The scene enters with a white flash (two frames + a short tail, a swish) or a zoom punch (out of a blur, 0.35 s)."""
+    import variar_visual as VV
+    nova = VV.entrada(tipo, t0)
+    if nova is not None:
+        return nova
     if tipo == "flash":
         return (f"<div class='cut' data-t0='{t0:.3f}' data-t2='{t0 + .07:.3f}' style='position:absolute;inset:0;z-index:60;"
                 f"background:#fff;opacity:0;pointer-events:none'></div>"
@@ -917,7 +929,7 @@ def _cena_antiga(i, b, ws, s0, dur, clip, caps, fx):
         if quadros and modo != "cheia":
             asp = 4 / 3                                  # framed footage is 4:3, as in the reference
         uma = P10.vista(src, asp, modo, t0, t2, foco=it.get("foco"), fonte=_legenda_antiga(it), ws=ws, s0=s0, dur=dur,
-                        zf=1.3 if i == 0 and j == 0 else 1.13)
+                        zf=1.3 if i == 0 and j == 0 else _ed("zoom_antigo", 1.13))
         corpo += (f"<div class='cut' data-t0='{t0:.3f}' data-t2='{t2 if j + 1 < len(itens) else 1e9:.3f}' "
                   f"style='position:absolute;inset:0;opacity:{1 if t0 <= 0 else 0}'>{uma}</div>") if len(itens) > 1 else uma
     if b.get("titulo"):
@@ -928,6 +940,12 @@ def _cena_antiga(i, b, ws, s0, dur, clip, caps, fx):
 
 
 def build(i, b, ws, s0, dur, words_plan):
+    import variar_visual as VV
+    html = _build(i, b, ws, s0, dur, words_plan)
+    return VV.veste(html, i, b, DP.THEME.get("name"))       # 31/dez: this video's layers (framing, motion, colour...)
+
+
+def _build(i, b, ws, s0, dur, words_plan):
     b = _sem_buraco(b)
     plan = {"dur": round(dur, 3), "words": words_plan}
     DP.MODE["anim"], DP.MODE["plan"] = True, plan
@@ -977,6 +995,9 @@ def build(i, b, ws, s0, dur, words_plan):
             body += P7.fonte_rodape(fonte_da_cena(b), t0=.3)
         if b.get("fx") and not b.get("seq"):                      # the director's camera move on this scene
             body += movimento(b["fx"], _quando_chave(ws, s0, b.get("key"), dur), dur)
+        if b.get("abertura") == "pergunta":
+            import variar_visual as VV
+            body += VV.pergunta(ws, s0, dur)
         if b.get("abertura") == "impacto":
             body += abertura_impacto(ws, s0, dur)
         elif i > 0 and not b.get("seq"):

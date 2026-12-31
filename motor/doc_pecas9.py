@@ -563,11 +563,12 @@ def selo(s, words, dur):
         sombra = "<div style='position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,0) 48%,rgba(0,0,0,.6) 100%);z-index:20'></div>"
     if tipo == "cifra":
         return sombra + _lado(cifra(s["valor"], s.get("rotulo") or "", y=110 if pos == "alto" else 730, size=180, t0=t0), pos)
+    entra = {"lado": "wipe", "zoom": "pop2", "surgir": "fade"}.get(ed("entrada", ""), "")
     if tipo == "ano":
         return ("<div style='position:absolute;inset:0;background:rgba(0,0,0,.28);z-index:20'></div>"
-                + ano_gigante(s["valor"], t0=t0).replace(VERM, b))
+                + ano_gigante(s["valor"], t0=t0).replace(VERM, b).replace("data-a='pop2'", f"data-a='{entra or 'pop2'}'", 1))
     if tipo == "caixa":
-        h = caixa(s["titulo"], t0=t0)
+        h = caixa(s["titulo"], t0=t0).replace("data-a='card'", f"data-a='{entra or 'card'}'", 1)
         return _lado(h.replace("top:890px", "top:90px") if pos == "alto" else h, pos)
     if tipo == "palavras":
         cor = b if s.get("cor") == VERM else a
