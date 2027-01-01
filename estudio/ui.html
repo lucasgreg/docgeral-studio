@@ -1156,15 +1156,7 @@ b,strong{font-weight:600}
             <div class="txt"><strong>@canal sobre as filmagens</strong><small>Mostra o nome do canal de origem no canto enquanto a filmagem passa.</small></div></div>
           <div class="op"><label class="sw"><input type="checkbox" data-op="revisao"><span></span></label>
             <div class="txt"><strong>Revisão automática <span class="tag">+5 a 10 min</span></strong><small>No fim, a IA confere todas as cenas e refaz as que tiverem marca d'água, texto de outro canal ou quadro preto.</small></div></div>
-          <div class="escolha-ia sanfona" id="escolha-hook" style="margin:14px 0 0">
-            <span class="eyebrow">Abertura do vídeo (hook) · passe o mouse para ver</span>
-            <div class="opcoes-ia tres linhas">
-              <button type="button" class="opcao" data-hook="cinema"><div class="prev"><iframe data-src="/previa/hook/cinema"></iframe></div><b>Cinema</b> <span class="novo">RECOMENDADO</span><small>Chega mostrando: só imagem, sem texto e sem legenda, cortes rápidos no ritmo da voz com um soco de zoom em cada corte. O título entra só no fim.</small></button>
-              <button type="button" class="opcao" data-hook="classico"><div class="prev"><iframe data-src="/previa/hook/classico"></iframe></div><b>Clássico</b><small>Cortes rápidos + o título do vídeo. Limpo.</small></button>
-              <button type="button" class="opcao" data-hook="manchetes"><div class="prev"><iframe data-src="/previa/hook/manchetes"></iframe></div><b>Manchetes</b><small>Os mesmos cortes + números e lugares gigantes na tela, título em vermelho. Mais impacto (às vezes satélite e fotos piscando).</small></button>
-              <button type="button" class="opcao" data-hook="impacto"><div class="prev"><iframe data-src="/previa/hook/impacto"></iframe></div><b>Impacto</b> <span class="novo">NOVO</span><small>A 1ª frase sozinha, gigante, no preto; depois cortes rápidos com flash, números na tela e título vermelho. O mais agressivo para prender.</small></button>
-            </div>
-          </div>
+          <p class="dica" style="margin:14px 0 0">A abertura do vídeo muda sozinha a cada vídeo.</p>
           <div class="escolha-ia sanfona" id="escolha-resolucao" style="margin:14px 0 0">
             <span class="eyebrow">Resolução do vídeo</span>
             <div class="opcoes-ia" style="margin-top:10px">
@@ -1733,7 +1725,6 @@ function entrega(){ const nome=($("#nome").value.trim()||"nome do vídeo").repla
 function tracos(o){ const L=[["youtube","YouTube"],["fotos","Fotos reais"],["estoque","Banco grátis"],["ia","Imagens IA"],["vhs","VHS"],["canal","@canal"],["revisao","Revisão"]];
   return L.map(([k,n])=>{ const motor = k==="ia"&&o.ia ? (o.motor_ia==="flow"?" · Flow":o.motor_ia==="codex"?" · Codex":" · ⚠ escolher") : "";
     return `<span class="${o[k]?"":"nao"}${motor.includes("⚠")?" falta-motor":""}">${o[k]?"✓":"✕"} ${n}${motor}</span>`; }).join("")
-    + `<span>✓ Hook ${({manchetes:"Manchetes",impacto:"Impacto",cinema:"Cinema"})[o.hook]||"Clássico"}</span>`
     + `<span class="${o.efeitos==="desligado"?"nao":""}">${o.efeitos==="desligado"?"✕":"✓"} Efeitos${o.efeitos==="contagem"?" · contagem":o.efeitos==="desligado"?"":" · narrativa"}</span>`
     + `<span>✓ Filmagem ${({muita:"Muita",normal:"Normal",pouca:"Pouca"})[o.filmagem]||"Muita"}</span>`
     + (o.diretor==="claude"?`<span>✓ Diretor Claude</span>`:"")
@@ -1773,11 +1764,6 @@ function motorRender(c){
   const box=$("#escolha-ia"); box.style.display=c.opts.ia?"block":"none"; box.classList.toggle("falta", !estiloOk(c));
   $$("#escolha-ia [data-motor]").forEach(b=>{ b.classList.toggle("on", c.opts.motor_ia===b.dataset.motor);
     b.onclick=()=>{ c.opts.motor_ia=b.dataset.motor; motorRender(c); if(salvaEstilos()) toast(`${c.nome}: imagens de IA pelo ${b.dataset.motor==="flow"?"Flow":"Codex"}`);
-      if(c.id===CANAL) $("#resumo-edicao").innerHTML=tracos(c.opts); }; }); }
-function hookRender(c){
-  if(!["manchetes","impacto","cinema"].includes(c.opts.hook)) c.opts.hook="classico";
-  $$("#escolha-hook [data-hook]").forEach(b=>{ b.classList.toggle("on", c.opts.hook===b.dataset.hook);
-    b.onclick=()=>{ c.opts.hook=b.dataset.hook; hookRender(c); if(salvaEstilos()) toast(`${c.nome}: abertura ${({manchetes:"com Manchetes",impacto:"Impacto",cinema:"Cinema"})[b.dataset.hook]||"Clássica"}`);
       if(c.id===CANAL) $("#resumo-edicao").innerHTML=tracos(c.opts); }; }); }
 const ESCOLHAS={efeitos:{valores:["narrativa","contagem","desligado"], nome:v=>({narrativa:"efeitos de filme pela narrativa",contagem:"efeitos de filme por contagem",desligado:"sem efeitos de filme"})[v]},
   filmagem:{valores:["muita","normal","pouca"], nome:v=>"filmagem "+({muita:"Muita",normal:"Normal",pouca:"Pouca"})[v]},
@@ -1924,7 +1910,6 @@ function editorRender(){
   $$("[data-op]").forEach(x=>{ x.checked=!!c.opts[x.dataset.op];
     x.onchange=()=>{ c.opts[x.dataset.op]=x.checked; motorRender(c); salvaEstilos(); if(c.id===CANAL) $("#resumo-edicao").innerHTML=tracos(c.opts); }; });
   motorRender(c);
-  hookRender(c);
   escolhaRender(c, "efeitos"); escolhaRender(c, "filmagem"); escolhaRender(c, "tema"); escolhaRender(c, "ritmo"); escolhaRender(c, "diretor"); escolhaRender(c, "legenda"); escolhaRender(c, "transicao"); escolhaRender(c, "movimentos"); escolhaRender(c, "arte"); escolhaRender(c, "resolucao"); escolhaRender(c, "cortes_paralelo"); mixRender(c); prevEditor();
   if(c.opts.limpar===undefined){ c.opts.limpar=true; $$('[data-op="limpar"]').forEach(x=>x.checked=true); }
   const dpE=c.opts.motor_voz==="darkplanner", v=dpE?vozDP({id:c.opts.voz_dp,nome:c.opts.voz_dp_nome}):porId(c.voz);

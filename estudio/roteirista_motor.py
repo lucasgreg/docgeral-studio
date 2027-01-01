@@ -735,7 +735,7 @@ def venda_ok(v):
 
 # 22/dez: logica da venda ditada pelo dono.
 COPY_DOR = """LOGICA DA VENDA (obrigatoria, no idioma do canal, falando direto com "voce"):
-1) A copy parte da dor, necessidade ou desejo do PUBLICO da oferta, nao do assunto do video. Escolha UMA necessidade que o roteiro ja despertou naturalmente e que tenha conexao com os beneficios reais da oferta.
+1) A dor, necessidade ou desejo que move a copy e do PUBLICO da oferta, nao do assunto do video. Escolha UMA necessidade que o roteiro ja despertou naturalmente e que tenha conexao com os beneficios reais da oferta.
 2) Faca a ponte dessa necessidade ate o mecanismo ou beneficio central da oferta PELA FALTA DE UM PLANO SIMPLES, nunca pelo problema nem pelo tema do video. NUNCA diga nem sugira que o metodo resolve suor, cheiro, doenca ou qualquer outro problema do video, e nao atribua ao produto capacidade que ele nao tem.
 3) Cite SO beneficios escritos nos campos da oferta.
 4) Dor, cena e REDACAO novas neste roteiro, inclusive na ficha do produto, no aviso (ex.: nao e tratamento) e no como acessar: mesmas informacoes, numeros e nome do produto, com outras palavras e outra ordem. Os campos da oferta sao informacao, NAO texto pronto: nunca copie uma frase deles nem das copias anteriores."""
@@ -797,7 +797,7 @@ def profile_block(p, bps=None, venda=None):
              f"PUBLICO-ALVO: {p.get('audience') or p.get('target_culture','')}"]
     if p.get("culture_guide"):
         lines.append("GUIA CULTURAL E DE FALA DO PUBLICO (siga):\n" + "\n".join(
-            l for l in SEM_REF_RX.sub("", p["culture_guide"]).split("\n") if not COTA_RX.search(l) and not GANCHO_GUIA_RX.search(l)))
+            l for l in SEM_REF_RX.sub("", p["culture_guide"]).split("\n") if not COTA_RX.search(l) and not GANCHO_GUIA_RX.search(l) and "\u2705" not in l))
     srcs = {b.get("language_detected") or b.get("language") for b in (bps or [])} - {None, "", p.get("language")}
     if srcs:
         lines.append("ADAPTACAO CULTURAL: as referencias estruturais vem de videos em " + ", ".join(sorted(srcs)) +
@@ -826,13 +826,19 @@ def sem_cta(x):
     return x
 
 
-def blueprint_block(bps, venda=False):
+def blueprint_block(bps, venda=False, sorteado=False):
     if not bps:
         return ""
     s = "BLUEPRINT ESTRUTURAL (padroes de retencao extraidos de videos de referencia que funcionam; aplique os PRINCIPIOS e crie estrutura PROPRIA, nunca imite cena, ordem de exemplos ou frases):\n"
     for b in bps:                              # a venda da referencia NUNCA entra aqui ("venda" so existe por copias antigas do codigo)
         d = {k: v for k, v in b.items() if k not in ("id", "name", "sources", "motor", "motor_rank", "sales")}
+        if sorteado:                           # 1/jan: abertura e final sao do sorteio; os da referencia puxavam o mesmo molde
+            d = {k: v for k, v in d.items() if k not in ("hook", "ending")}
+            if isinstance(d.get("structure"), list) and len(d["structure"]) > 2:
+                d["structure"] = d["structure"][1:-1]
         s += json.dumps(sem_cta(d), ensure_ascii=False) + "\n"
+    if sorteado:
+        s = "BLUEPRINT ESTRUTURAL (mecanismos dos videos de referencia):\n" + s.split("\n", 1)[1]
     return s
 
 
@@ -2971,7 +2977,7 @@ Fatos, exemplos, lugares, numeros e redacao sao SEMPRE os do novo assunto, tirad
 FIDELIDADE_MEDIA = FIDELIDADE_APOIO.format(
     nivel="MEDIA", fica="a promessa do titulo e como ela e cumprida; o conflito central, a tese e a natureza da abordagem (denuncia continua "
     "denuncia, decadencia continua decadencia); o que prende o espectador; a tensao crescendo ate uma revelacao.",
-    muda="o tipo de abertura, a ordem das partes do meio, o tipo de final, as viradas e os exemplos - siga a ESTRUTURA sorteada para este video.")
+    muda="o tipo de abertura, o tipo de final, as viradas e os exemplos - siga a ESTRUTURA sorteada para este video; a ordem das partes do meio e a que ela indicar.")
 FIDELIDADE_LEVE = FIDELIDADE_APOIO.format(
     nivel="LEVE", fica="somente a promessa do titulo, o tom e o tipo de curiosidade que prende o espectador.",
     muda="todo o desenho: conducao, abertura, sequencia, viradas, ritmo e final - siga a ESTRUTURA sorteada para este video.")
@@ -4180,7 +4186,7 @@ CRITERIO_RETOMADA = ("REPETICAO: uma retomada so entra se for necessaria para co
 NAO_REPITA = "O espectador lembra de tudo acima: aplique a regra de REPETICAO."
 
 REGRA_DURACAO = """
-DURACAO: a DURACAO ALVO e o maximo. Tempo extra se preenche com CAMADA NOVA (caso, historia, comparacao, objecao, exemplo), nunca reafirmando; sem material, o video sai menor.
+DURACAO: tempo extra se preenche com CAMADA NOVA (caso, historia, comparacao, objecao, exemplo), nunca reafirmando; sem material, o video sai menor.
 """
 
 
@@ -4257,10 +4263,10 @@ HIERARQUIA = """HIERARQUIA DAS INSTRUCOES (quando duas regras discordarem, vale 
 
 PLANO_V2 = """
 COMO VOCE (DIRETOR CRIATIVO) DEVE USAR O MATERIAL DO CANAL:
-- A ESTRUTURA MESTRE / BLUEPRINT acima e uma BIBLIOTECA de mecanismos que funcionaram nas referencias deste canal, NAO um molde. Escolha os mecanismos que servem a ESTE titulo, a ESTA pesquisa, a este publico e a esta duracao. Percentuais e curvas sao referencia flexivel (exceto no modo FIDELIDADE, em que a estrutura da referencia manda). Nao crie vale de tensao, capitulo de contexto ou suspense prolongado so porque aparecem na referencia; separe o que e marca do canal (voz, humor, tipo de abertura, tipo de payoff) do que foi acidente de um video.
+- A ESTRUTURA MESTRE / BLUEPRINT acima e uma BIBLIOTECA de mecanismos que funcionaram nas referencias deste canal, NAO um molde. Escolha os mecanismos que servem a ESTE titulo, a ESTA pesquisa, a este publico e a esta duracao. Percentuais e curvas sao referencia flexivel (exceto no modo FIDELIDADE, em que a estrutura da referencia manda). Nao crie vale de tensao, capitulo de contexto ou suspense prolongado so porque aparecem na referencia; separe o que e marca do canal (voz, humor) do que foi acidente de um video.
 - Preserve o que torna o canal diferente: voz, registro, humor, relacao com o espectador. O MECANISMO da abertura e do final NAO e marca do canal: muda de video para video.
 - Resolva AQUI os conflitos entre estrutura mestre, guia cultural, regras gerais e pedidos do dono (ex.: tom solene x conversacional: diga como equilibrar). O escritor NAO deve resolver conflito criativo sozinho.
-- Extensao: distribua as palavras pela DENSIDADE da ficha e pela importancia narrativa (capitulo com mais fatos e momento forte = mais palavras); a soma nao passa da DURACAO ALVO. Se a pesquisa nao sustenta essa duracao, diga em "aviso_extensao".
+- Extensao: distribua as palavras pela DENSIDADE da ficha e pela importancia narrativa (capitulo com mais fatos e momento forte = mais palavras). Se a pesquisa nao sustenta essa duracao, diga em "aviso_extensao".
 
 ALEM do JSON pedido acima, inclua (o escritor de cada capitulo so vera o capitulo dele + estes campos, nunca a estrutura mestre crua):
 - "direcao": a DIRECAO CRIATIVA para o escritor, curta: voz, registro, humor e ritmo deste video. Sem fatos, sem pedido de inscricao, sem molde igual para todos os capitulos (nada que mande cada um abrir ou fechar do mesmo jeito, como uma dica, um teste ou uma tarefa em todo item) e sem frequencia de recursos ("a cada X segundos"); nao repita o que ja esta nas regras.
@@ -4528,6 +4534,15 @@ def no_idioma(texto, lang, cfg, log, onde="texto"):
         if len(novo.split()) > 0.6 * len(texto.split()) and fora_do_idioma(novo, alvo) < fora_do_idioma(texto, alvo):
             texto = novo
     return texto
+
+
+# 1/jan: 3 descricoes sairam com "[verificar]" escrito (fonte que a IA so achava provavel)
+VERIFICAR_RX = re.compile(r"(?i)\[\s*(verificar|verify|check|v[ée]rifier|pr[üu]fen|verifica|ov[ěe][řr]\w*)\b[^\]]*\]")
+
+
+def sem_verificar(texto):
+    """Tira da descricao a linha que ainda viesse marcada como nao conferida."""
+    return "\n".join(l for l in (texto or "").split("\n") if not VERIFICAR_RX.search(l))
 
 
 def generate(job, cfg):
@@ -4833,6 +4848,8 @@ Responda SOMENTE com JSON:
  "chapters": [{{"n": 1, "items": [], "title": "nome interno", "job": "funcao narrativa", "beats": ["batidas em ordem; so o que e NOVO neste capitulo"], "facts": ["F1"],
    "rehook_end": "como passa para o proximo, sem entregar a resposta (vazio se nao precisar)", "words": {per}}}]}}"""
     if v2:
+        if not forte and bps:
+            plan_prompt = plan_prompt.replace(blueprint_block(bps), blueprint_block(bps, sorteado=True))
         plan_prompt = HIERARQUIA + "\n\n" + plan_prompt + "\n" + PLANO_V2 + REGRA_DURACAO
         sorteio = None
         if not forte:                                  # 31/dez: o estudio sorteia a estrutura; o diretor so escolhe entre 3
@@ -4851,7 +4868,7 @@ Responda SOMENTE com JSON:
                 plan_prompt += "ABERTURAS E FINAIS JA PUBLICADOS NESTE CANAL (do mais novo ao mais antigo; NAO repita as frases nem as imagens):\n" + ult + "\n"
         ia_plano = os.environ.get("DG_ROT_PLANO_IA", "claude-cli:sonnet")
         cfg_pl = dict(cfg, roles={**cfg["roles"], "plan": ia_plano})
-        sys_pl = "Voce e o DIRETOR CRIATIVO de um canal de YouTube: interpreta o material do canal e decide a direcao de cada video.\n\n" + CRAFT
+        sys_pl = "Voce e o DIRETOR CRIATIVO de um canal de YouTube: interpreta o material do canal e decide a direcao de cada video.\n\n" + CRAFT.split("\n- NUMEROS:")[0]
         try:
             plan = call_json("plan", sys_pl, plan_prompt, cfg_pl, "plan", log, only=ia_plano)
             log(f"plano V2 (direção criativa) feito por {NOME_IA.get(prov_de(ia_plano), ia_plano)}")
@@ -5303,10 +5320,10 @@ TITULO: {title}
 PLANO: {plan_compact}
 {p.get('description_template','')}
 Escreva a descricao do video no idioma do canal: 2-3 linhas de gancho direto, sem marcacao de capitulos nem timestamps.
-{'Na secao FONTES use SOMENTE estes titulos (sem URLs, sem links):' + chr(10) + chr(10).join('- ' + s for s in sources_clean) if sources_clean else 'Sem pesquisa web: liste fontes provaveis como titulos limpos (sem URLs), marque [verificar] ao lado de qualquer fonte de que nao tenha certeza.'}
+{'Na secao FONTES use SOMENTE estes titulos (sem URLs, sem links):' + chr(10) + chr(10).join('- ' + s for s in sources_clean) if sources_clean else 'Nao ha fontes conferidas: NAO escreva secao de fontes nem cite fonte alguma.'}
 NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps na descricao.
 {cbloco}"""
-        return call("desc", "Voce e especialista em descricoes de YouTube (sem links, sem timestamps).", pr, cfg, "draft", log)
+        return sem_verificar(call("desc", "Voce e especialista em descricoes de YouTube (sem links, sem timestamps).", pr, cfg, "draft", log))
 
     # 2) CAPITULOS + REVISAO em paralelo (pipeline por capitulo) e descricao junto
     stage("escrita e revisao" if use_qa else "escrita")
@@ -5503,7 +5520,6 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                 log(f"capítulo {i + 1}: tirei {fora} frase(s) sobre o produto (a venda é escrita à parte)")
         corpo = "\n\n".join(results[i] for i in range(len(chs)))
         antes_ = vendas_anteriores(p.get("id"))
-        tecnica = json.dumps([b.get("sales") for b in bps if b.get("sales")], ensure_ascii=False) if bps else ""
         curta = ("VENDA CURTA: NO MAXIMO 40 palavras, sem ficha do produto (nada de paginas, formato, preco ou garantia).", 0, 48)
         principal = ("VENDA PRINCIPAL: 90 a 130 palavras, com a ficha do produto e como acessar.", 80, 145)
         pedidos = [principal] if venda.get("onde") == "fim" or min(2, int(venda.get("n_ctas") or 2)) < 2 else [curta, principal]
@@ -5512,7 +5528,6 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
         log("venda: começo " + " e ".join(aberturas))
         for (regra, mini, maxi), abre in zip(pedidos, aberturas):
             pr = (f"{profile_block(p, [], venda)}\nTITULO: {title}\nROTEIRO QUE O PUBLICO OUVE:\n\"\"\"\n{corpo}\n\"\"\"\n"
-                  + (f"TECNICA DE VENDA DAS REFERENCIAS (so a tecnica, nunca a posicao): {tecnica}\n" if len(tecnica) > 2 else "")
                   + (f"COPIAS DE OUTROS VIDEOS DO CANAL (nao repita a dor, a cena nem as frases):\n{antes_}\n" if antes_ else "")
                   + (evitar_frases + "\n" if evitar_frases else "")
                   + (f"TRECHO DE VENDA JA ESCRITO NESTE VIDEO (use outra necessidade e outras frases): {feitas[0]}\n" if feitas else "")
