@@ -1101,7 +1101,7 @@ def estado():
                           for r in _pendentes(c)]
         c["venda_ok"] = M.venda_ok(c.get("venda"))
     fora = {p: {"nome": M.NOME_IA.get(p, p), "ate": f["ate"], "motivo": f["motivo"]} for p, f in M.fora_agora().items()}
-    return {"canais": canais, "referencias": _lista("blueprints"), "jobs": vivos, "historico": _hist_com_idioma(canais), "fora": fora,
+    return {"canais": canais, "referencias": _lista("blueprints"), "jobs": vivos, "historico": _hist_com_idioma(canais), "fora": fora, "opiniao": cfg.get("opiniao", True),
             "alvo": M.NOME_IA.get(M.prov_de(cfg["roles"]["blueprint"]), ""), "alvo_rank": M.RANK.get(M.prov_de(cfg["roles"]["blueprint"]), 1), "rank": M.RANK, "nomes_ia": M.NOME_IA,
             "roles": cfg["roles"], "deepseek": bool(cfg["keys"].get("deepseek")), "estilos": _estilos(), "agora": time.time(),
             "presets": {k: {"label": v["label"], "desc": v["desc"], "on": all(cfg["roles"].get(r) == s for r, s in v["roles"].items())}
@@ -1171,6 +1171,9 @@ def handle(metodo, caminho, q, corpo):
             M.save_config({"roles": M.PRESETS[d["id"]]["roles"]})
             return {"ok": True}
         return {"erro": "modo desconhecido"}
+    if a == "opiniao":
+        M.save_config({"opiniao": bool(d.get("ligada"))})
+        return {"ok": True}
     if a == "roles":
         M.save_config({"roles": {k: str(v) for k, v in (d.get("roles") or {}).items() if k in M.DEFAULT_CONFIG["roles"]}})
         return {"ok": True}

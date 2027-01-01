@@ -1602,6 +1602,8 @@ class H(BaseHTTPRequestHandler):
             return self._arquivo(f, "video/mp4" if m.group(2) == "video" else "image/png" if m.group(2) == "onda.png" else "image/jpeg")
         if u.path == "/hist/ui.js":                                    # histórico de produção (botão ao lado do tema)
             return self._manda(200, (AQUI / "historico_ui.js").read_bytes(), "application/javascript; charset=utf-8")
+        if u.path == "/ficha/ui.js":                                   # ficha de variação (roteiro e vídeo), sem IA
+            return self._manda(200, (AQUI / "ficha_ui.js").read_bytes(), "application/javascript; charset=utf-8")
         if u.path == "/dp/ui.js":                                      # Imagens pelo DarkPlanner: cartão em Configurações e aviso na tela
             return self._manda(200, (AQUI / "dp_ui.js").read_bytes(), "application/javascript; charset=utf-8")
         if u.path in ("/rot/ui.js", "/rot/ui.css"):                    # Roteiros: tela (JS e CSS ao lado do ui.html)
@@ -1660,6 +1662,9 @@ class H(BaseHTTPRequestHandler):
                 return self._manda(200, _modulo("dossie").lista())
             if u.path == "/api/dossie/item":
                 return self._manda(200, _modulo("dossie").item(dict(urllib.parse.parse_qsl(u.query)).get("slug", "")))
+            if u.path == "/api/ficha":
+                q = dict(urllib.parse.parse_qsl(u.query))
+                return self._manda(200, _modulo("ficha").ficha(q.get("tipo", ""), q.get("id", "")))
             if u.path == "/api/historico":
                 return self._manda(200, _modulo("historico").historico())
             if u.path == "/api/dp-imagens":

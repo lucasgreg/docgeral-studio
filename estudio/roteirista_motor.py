@@ -4,6 +4,7 @@ Sem dependencias externas (so biblioteca padrao do Python)."""
 import glob
 import hashlib
 import estruturas as ESTR
+import narrador as NAR
 import random
 import json, math, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -737,7 +738,7 @@ COPY_DOR = """LOGICA DA VENDA (obrigatoria, no idioma do canal, falando direto c
 1) A copy parte da dor, necessidade ou desejo do PUBLICO da oferta, nao do assunto do video. Escolha UMA necessidade que o roteiro ja despertou naturalmente e que tenha conexao com os beneficios reais da oferta.
 2) Faca a ponte dessa necessidade ate o mecanismo ou beneficio central da oferta PELA FALTA DE UM PLANO SIMPLES, nunca pelo problema nem pelo tema do video. NUNCA diga nem sugira que o metodo resolve suor, cheiro, doenca ou qualquer outro problema do video, e nao atribua ao produto capacidade que ele nao tem.
 3) Cite SO beneficios escritos nos campos da oferta.
-4) Dor, cena e frases novas neste roteiro: nada de modelo repetido."""
+4) Dor, cena e REDACAO novas neste roteiro, inclusive na ficha do produto, no aviso (ex.: nao e tratamento) e no como acessar: mesmas informacoes, numeros e nome do produto, com outras palavras e outra ordem. Os campos da oferta sao informacao, NAO texto pronto: nunca copie uma frase deles nem das copias anteriores."""
 
 
 def venda_block(v):
@@ -5076,7 +5077,7 @@ GATILHO DESTE PEDIDO: {gatilho}
 {mat}
 {evitar}COMO ESCREVER: a inscricao e algo que a pessoa GANHA ou deixa de perder, nunca favor ao canal. Fale o obvio, com palavras simples e frases curtas, que qualquer pessoa entende de primeira: o que fazer e o que ela ganha.
 Diga com todas as letras, em ordem direta e imperativa, o equivalente a "SE INSCREVE NO CANAL" no idioma do canal com a expressao NATIVA que o proprio YouTube usa para assinar um canal nesse idioma, mais a palavra canal (tcheco: "přihlas se k odběru kanálu"; ingles: "subscribe to the channel"; frances: "abonne-toi à la chaîne"; alemao: "abonniere den Kanal"), em escrita normal, sem caixa alta.
-O beneficio e CONCRETO e do dia a dia, tirado do tema e do publico deste roteiro: o que a pessoa economiza, evita, resolve ou passa a saber; nada abstrato. NAO explique a logica do pedido (quem ganha com ele, que nao e favor). Nao repita "e de graca" se outro pedido ja disse. Prometa so o que os videos entregam: nunca bencao, sorte, saude ou dinheiro por se inscrever. Sem implorar e sem resumir o que acabou de ser dito. {qr}
+O beneficio e CONCRETO e do dia a dia, tirado do ASSUNTO DO TITULO deste video (nunca de outra area do canal nem do produto a venda): o que a pessoa economiza, evita, resolve ou passa a saber; nada abstrato. NAO explique a logica do pedido (quem ganha com ele, que nao e favor). Nao repita "e de graca" se outro pedido ja disse. Prometa so o que os videos entregam: nunca bencao, sorte, saude ou dinheiro por se inscrever. Sem implorar e sem resumir o que acabou de ser dito. {qr}
 PROIBIDO: dizer QUANDO sai video (dia, data, "esta semana", "toda semana", "em breve"); falar em "titulo", "manchete" ou "headline"; inventar numero de inscritos ou assunto de proximo video."""
 
     def itens_instr(c):
@@ -5103,6 +5104,17 @@ PROIBIDO: dizer QUANDO sai video (dia, data, "esta semana", "toda semana", "em b
         return (f"TRECHO DA REFERENCIA QUE ESTE CAPITULO RECONTA PARA OUTRO PUBLICO (mesma ordem e mesmas batidas; NAO traduza nem siga as frases dele: escreva do zero, nativo, com exemplos do publico-alvo):\n{orig_chunks[idx]}\n"
                 f"(so para contexto, NAO reconte: logo antes o original diz «{antes}»; logo depois diz «{depois}». O trecho pode comecar ou terminar no meio de uma frase: "
                 "comece e termine no ponto mais natural, sem repetir o que o capitulo vizinho cobre e sem deixar nada de fora.)\n")
+
+    # 1/jan: opinioes variadas, sem vicios de IA e sem as frases que o canal ja repetiu (so texto no pedido, sem chamada nova)
+    evitar_frases = NAR.pedido_frases(NAR.repetidas(NAR.textos_do_canal(DIRS["output"], p.get("id"))))
+    opinioes = NAR.sorteia_opinioes(os.path.join(os.path.dirname(DIRS["output"]), "opinioes.json"), p.get("id"),
+                                    [int(c_.get("words") or per) for c_ in chs]) if cfg.get("opiniao", True) else {}
+    if opinioes:
+        plan["opinioes"] = [t for k in sorted(opinioes) for t in opinioes[k]]
+        log(f"narrador: {len(plan['opinioes'])} opiniões neste vídeo")
+
+    def narrador_instr(i):
+        return "\n".join(x for x in (NAR.pedido_opinioes(opinioes.get(i)), evitar_frases) if x)
 
     def chapter_prompt(c, idx, extra_fix=""):
         prev_c = chs[idx - 1] if idx > 0 else None
@@ -5137,9 +5149,11 @@ Batidas (em ordem): {json.dumps(beats_sem_secoes(c.get('beats'), first and (plan
 {itens_instr(c)}
 {'' if forte else ganchos_instr(c)}
 {PRECISAO}
+{narrador_instr(idx)}
 {ja}
 {extra_fix}
 TAMANHO: cerca de {c.get('words', per)} palavras desenvolvendo cada batida e fato so com conteudo novo; se acabar o que dizer de novo, termine antes: ficar um pouco abaixo e melhor que recontar.
+{NAR.pedido_vicios(' '.join(results[k] for k in sorted(results) if k != idx))}
 Nunca escreva rótulos ("Rehook", "Teste:", "Nota:", "Confissão"). Escreva apenas a narracao.
 IDIOMA (vale acima de tudo): a narracao e 100% em {p.get('language') or 'o idioma do canal'}. Este pedido esta escrito em portugues, mas o texto narrado so pode ser em portugues se esse for o idioma do canal."""
 
@@ -5155,7 +5169,7 @@ IDIOMA (vale acima de tudo): a narracao e 100% em {p.get('language') or 'o idiom
                       ("FATOS DESTE CAPITULO:\n" + chapter_facts(c)) if facts else '',
                       orig_block(i),
                       ('ESTE E O ULTIMO CAPITULO: um unico fecho, sem relistar itens nem numeros e sem causa ou consequencia que a ficha nao diga.' if last else ''),
-                      cta_instr(c['n']), sub_instr(c['n']) if c['n'] in sub_map else '', itens_instr(c),
+                      cta_instr(c['n']), sub_instr(c['n']) if c['n'] in sub_map else '', itens_instr(c), narrador_instr(i), NAR.pedido_vicios(),
                       f"TAMANHO: cerca de {c.get('words', per)} palavras."]
             blocos.append("\n".join(x for x in linhas if x))
         legenda = ("\nUSO DOS FATOS:\n" + USO_FATOS) if facts else ""
@@ -5498,10 +5512,11 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
             pr = (f"{profile_block(p, [], venda)}\nTITULO: {title}\nROTEIRO QUE O PUBLICO OUVE:\n\"\"\"\n{corpo}\n\"\"\"\n"
                   + (f"TECNICA DE VENDA DAS REFERENCIAS (so a tecnica, nunca a posicao): {tecnica}\n" if len(tecnica) > 2 else "")
                   + (f"COPIAS DE OUTROS VIDEOS DO CANAL (nao repita a dor, a cena nem as frases):\n{antes_}\n" if antes_ else "")
+                  + (evitar_frases + "\n" if evitar_frases else "")
                   + (f"TRECHO DE VENDA JA ESCRITO NESTE VIDEO (use outra necessidade e outras frases): {feitas[0]}\n" if feitas else "")
                   + f"\nEscreva SOMENTE um trecho de venda ({regra}) Ele sera colocado entre dois paragrafos do meio do video: "
                   "sem despedida, sem resumo, sem anunciar o que vem depois. Numeros da OFERTA sao copiados exatamente como estao. "
-                  "Responda so com o texto a ser narrado.")
+                  "Responda so com o texto a ser narrado.\n" + NAR.pedido_vicios(corpo))
             texto = ""
             for tentativa in (1, 2):
                 r = call("draft", CRAFT, pr, cfg, "draft", log).strip().strip('"')

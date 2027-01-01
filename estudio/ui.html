@@ -2209,7 +2209,7 @@ function projetosRender(){
   const dia=PROJ_ABA; PROJ_ABA="hoje"; const nDia=projetosVisiveis().length; PROJ_ABA=dia;
   $("#proj-abas").innerHTML=aba("hoje","Vídeos do dia",nDia)+aba("todos","Todos",T.length);
   $("#proj-lista").innerHTML = L.length ? L.map(p=>{
-    const bt = p.estado==="pronto" ? `<button class="bt pq" data-p="abrir">Abrir</button>${p.roteiro_dir?`<button class="bt pq" data-p="roteiro" title="Roteiro, descrição, pesquisa e fontes deste vídeo">Roteiro</button>`:""}`
+    const bt = p.estado==="pronto" ? `<button class="bt pq" data-p="abrir">Abrir</button>${p.roteiro_dir?`<button class="bt pq" data-p="roteiro" title="Roteiro, descrição, pesquisa e fontes deste vídeo">Roteiro</button>`:""}<button class="bt pq" data-p="ficha" title="O que variou neste vídeo e o que repetiu no canal">Ficha</button>`
              : p.estado==="parado" ? `<button class="bt pq" data-p="continuar">Continuar</button>` : `<button class="bt pq" data-p="ver">Ver</button>`;
     return `<div class="chk proj${p.postado?" postado":""}${p.id===window.VENDO?" vendo":""}" data-proj="${p.id}"><input type="checkbox" class="en-cx" data-pmarca="${p.id}" ${PROJ_MARC.has(p.id)?"checked":""}>
       <span class="ic${p.estado==="pronto"?"":" falta"}"${p.postado?' title="já subi"':""}>${p.postado?"✓":""}</span><div class="t">${canalTag(p.canal)}${p.nome}<small>${p.quando||""} · ${nomeIdioma(p.lang)} · ${projEstado(p)}</small></div>
@@ -2509,6 +2509,7 @@ $("#proj-lista").onclick = e=>{ const linha=e.target.closest("[data-proj]"); if(
   else if(b.dataset.p==="ver"){ JOB_VER=id; vai("estudio","andamento"); }
   else if(b.dataset.p==="continuar"){ continuar([id]); JOB_VER=id; vai("estudio","andamento"); }
   else if(b.dataset.p==="limpar") limpaProjeto(id);
+  else if(b.dataset.p==="ficha"){ grifa(id); if(window.fichaVideo) window.fichaVideo(id); }
   else if(b.dataset.p==="roteiro"){ grifa(id); const p=projetosLista().find(x=>x.id===id)||{};
     if(window.rtVerRoteiro) window.rtVerRoteiro(p.roteiro_dir).then(ok=>{ if(!ok) toast("O roteiro deste vídeo não está mais em Roteiros."); }); }
   else { grifa(id); API("/api/abrir-pasta", {slug:id, output:true}); } };
@@ -2765,5 +2766,6 @@ QUE_FAZ && Object.keys(QUE_FAZ).forEach(k=>delete QUE_FAZ[k]);
   if(g.a==="editar") setTimeout(volta,1500);                 // o editor refaz quando os estilos chegam
 })();
 </script>
+<script src="/ficha/ui.js"></script>
 </body>
 </html>
