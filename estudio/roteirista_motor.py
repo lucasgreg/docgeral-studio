@@ -5508,7 +5508,9 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
         principal = ("VENDA PRINCIPAL: 90 a 130 palavras, com a ficha do produto e como acessar.", 80, 145)
         pedidos = [principal] if venda.get("onde") == "fim" or min(2, int(venda.get("n_ctas") or 2)) < 2 else [curta, principal]
         feitas = []
-        for regra, mini, maxi in pedidos:
+        aberturas = NAR.sorteia_abertura_venda(os.path.join(os.path.dirname(DIRS["output"]), "opinioes.json"), p.get("id"), len(pedidos))
+        log("venda: começo " + " e ".join(aberturas))
+        for (regra, mini, maxi), abre in zip(pedidos, aberturas):
             pr = (f"{profile_block(p, [], venda)}\nTITULO: {title}\nROTEIRO QUE O PUBLICO OUVE:\n\"\"\"\n{corpo}\n\"\"\"\n"
                   + (f"TECNICA DE VENDA DAS REFERENCIAS (so a tecnica, nunca a posicao): {tecnica}\n" if len(tecnica) > 2 else "")
                   + (f"COPIAS DE OUTROS VIDEOS DO CANAL (nao repita a dor, a cena nem as frases):\n{antes_}\n" if antes_ else "")
@@ -5516,7 +5518,7 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
                   + (f"TRECHO DE VENDA JA ESCRITO NESTE VIDEO (use outra necessidade e outras frases): {feitas[0]}\n" if feitas else "")
                   + f"\nEscreva SOMENTE um trecho de venda ({regra}) Ele sera colocado entre dois paragrafos do meio do video: "
                   "sem despedida, sem resumo, sem anunciar o que vem depois. Numeros da OFERTA sao copiados exatamente como estao. "
-                  "Responda so com o texto a ser narrado.\n" + NAR.pedido_vicios(corpo))
+                  "Responda so com o texto a ser narrado.\n" + NAR.pedido_vicios(corpo) + "\n" + NAR.pedido_abertura(abre, antes_ + "\n" + "\n".join(feitas)))
             texto = ""
             for tentativa in (1, 2):
                 r = call("draft", CRAFT, pr, cfg, "draft", log).strip().strip('"')

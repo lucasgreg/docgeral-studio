@@ -132,6 +132,47 @@ def pedido_frases(lista, n=12):
             "use outra construcao):\n" + "\n".join(f"- {f[:180]}" for f, _ in lista[:n]))
 
 
+# ── comeco da venda (1/jan: 23 de 33 vendas do canal tcheco comecavam com "E se para voce...") ─────────
+ABRE_VENDA = {
+    "cena": "uma pequena cena concreta do dia a dia (alguem fazendo algo, num lugar), em 1 frase",
+    "pergunta direta": "uma pergunta direta e curta sobre algo que a pessoa faz ou quer (sem comecar com 'se')",
+    "confissao": "o narrador conta algo dele, sem inventar profissao, diploma nem resultado com o produto",
+    "produto primeiro": "o nome do produto ja na primeira frase, dizendo o que ele e, sem rodeio",
+    "constatacao": "uma constatacao sobre o publico, afirmativa ('Muita gente depois dos 50...'), sem numero inventado",
+    "numero da oferta": "um numero que esta nos campos da oferta (dias, minutos, paginas), dito logo de cara",
+    "convite": "um convite calmo, no imperativo",
+    "contraste": "o que a pessoa costuma fazer e o que gostaria de fazer, em frases afirmativas",
+}
+
+
+def sorteia_abertura_venda(arq, canal, quantas):
+    """Um jeito diferente para cada venda do video; os usados ha pouco no canal ficam descansando."""
+    with _TRAVA:
+        d = _le(arq)
+        chave = "venda:" + (canal or "-")
+        hist = d.get(chave) or []
+        saem = []
+        for _ in range(quantas):
+            idade = {t: next((n for n, h in enumerate(reversed(hist + saem)) if h == t), 10 ** 6) for t in ABRE_VENDA if t not in saem}
+            saem.append(random.choice(sorted(idade, key=lambda t: (-idade[t], random.random()))[:3]))
+        d[chave] = (hist + saem)[-40:]
+        Path(arq).parent.mkdir(parents=True, exist_ok=True)
+        Path(arq).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return saem
+
+
+def pedido_abertura(tipo, anteriores=""):
+    """anteriores = copias de vendas passadas: os comecos delas ficam proibidos."""
+    usados = []
+    for linha in (anteriores or "").splitlines():
+        w = linha.lstrip("- ").split()
+        if w:
+            usados.append(" ".join(w[:3]))
+    return (f"COMO ESTA VENDA COMECA (obrigatorio): {ABRE_VENDA[tipo]}.\n"
+            "PROIBIDO comecar com condicional dirigida a quem ouve ('E se para voce...', 'Se voce sente que...', 'E se, no meio disso, parece...'), em qualquer idioma."
+            + (("\nNao comece como nenhuma destas: " + " | ".join(f"«{u}»" for u in dict.fromkeys(usados))) if usados else ""))
+
+
 # ── vicios encontrados no texto pronto (so para avisar na ficha) ──────────────────────────────────────
 VICIOS = {
     "“não é X, é Y”": [r"\b(?:it(?:'s| is)|this is|that(?:'s| is)) not [^.!?]{2,50}[,.;] ?(?:it(?:'s| is)|but)\b", r"\bn[aã]o é [^.!?]{2,50}[,;] ?(?:é|mas)\b",
