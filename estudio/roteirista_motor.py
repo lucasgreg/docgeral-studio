@@ -4830,7 +4830,7 @@ Sem intro/conclusão. NÃO invente.""", cfg, "research", log)
 {ITENS_PLANO}
 TITULO DO VIDEO: {title}
 {('NOTAS DO PRODUTOR: ' + extra) if extra else ''}
-DURACAO MAXIMA: {total} palavras narradas (se a ficha sustenta menos, planeje menos).
+DURACAO: cerca de {total} palavras narradas, ja ajustada ao que a ficha sustenta; os capitulos somam isso.
 {('ROTEIRO DE REFERENCIA (o video que viralizou; base da FORMULA, nao para traduzir):' + chr(10) + original + chr(10) + 'Antes dos capitulos, preencha "winning_formula": 8 a 12 itens curtos dizendo O QUE faz esse roteiro funcionar, OBRIGATORIAMENTE incluindo: (1) CONFLITO CENTRAL (o motor dramatico), (2) TESE e PERSPECTIVA NARRATIVA (angulo: critica, investigacao, denuncia, decadencia, revelacao, etc.), (3) NATUREZA DA ABORDAGEM (o que NÃO mudar: se e denuncia, nao virar inovacao; se e decadencia, nao virar superacao), (4) PROGRESSAO DRAMATICA e ESCALADA EMOCIONAL (como a tensao sobe, picos, jornada do espectador), (5) PROMESSA DO TITULO/THUMBNAIL (expectativa criada e como e cumprida/traida/superada), (6) LOGICA DO CLIMAX E CONCLUSAO (cadeia causal, revelacoes encadeadas, payoff final), (7) mecanismo do hook, (8) ganchos abertos e payoffs nos mesmos pontos, (9) ritmo e tom. No plano, o capitulo k cobre o k-esimo bloco de ~' + str(per) + ' palavras da referencia, na MESMA ordem; em "beats" liste as batidas reais daquele bloco (o que acontece, qual numero, qual virada) ja ADAPTADAS ao publico do canal; "adaptation_map" diz o que trocou e por que — a FUNCAO NARRATIVA de cada beat deve ser preservada, nao o fato em si. Mesmo mecanismo de hook do original, com palavras e exemplos do publico-alvo.') if original and forte else ''}
 {('ROTEIRO DE REFERENCIA (apoio, nao molde e nao para traduzir):' + chr(10) + original + chr(10) + 'Antes dos capitulos, preencha "winning_formula": 4 a 6 itens curtos com o que FICA segundo o modo de fidelidade acima (nao descreva a ordem das cenas nem o tipo de abertura e de final da referencia).') if original and not forte else ''}
 
@@ -4904,7 +4904,7 @@ Responda SOMENTE com JSON:
                 c_[k_] = [c_[k_]] if c_.get(k_) else []
     if v2 and chs:                                     # 11/dez: palavras pela densidade, soma perto da duracao pedida
         soma = sum(int(c_["words"]) for c_ in chs) or 1
-        if soma > 1.1 * total or soma < 0.9 * total:    # 26/dez: total ja e o que o material sustenta; o plano segue o total
+        if soma > 1.1 * total or soma < 0.97 * total:    # 26/dez: total ja e o que o material sustenta; o plano segue o total
             for c_ in chs:
                 c_["words"] = max(int(0.4 * per), round(int(c_["words"]) * total / soma))
         if str(plan.get("aviso_extensao") or "").strip():
@@ -5351,7 +5351,7 @@ NAO inclua links, URLs, marcadores de tempo, numeros de capitulo ou timestamps n
         meta = int(c.get("words", per))
         for _ in range(1):
             n = len(results[i].split())
-            if n >= 0.7 * meta:
+            if n >= 0.9 * meta:               # 2/jan: abaixo de 90% completa (antes 70%: perdia ate 600 palavras)
                 break
             log(f"capítulo {i+1}: saiu com {n} de ~{meta} palavras — completando")
             fx = (f"ESTE CAPITULO SAIU CURTO: {n} palavras; precisa de cerca de {meta}. Reescreva-o INTEIRO nesse tamanho: mantenha o que ja esta "
